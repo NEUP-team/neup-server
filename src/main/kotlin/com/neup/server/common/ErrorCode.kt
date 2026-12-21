@@ -1,0 +1,23 @@
+package com.neup.server.common
+
+import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
+
+enum class ErrorCode(
+    val status: HttpStatus,
+    val message: String
+) {
+    INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않습니다."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "찾을 수 없는 주소입니다."),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 요청 형식입니다."),
+    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버에서 문제가 생겼습니다.");
+
+    companion object {
+        fun from(statusCode: HttpStatusCode): ErrorCode {
+            val matched = entries.firstOrNull { it.status.value() == statusCode.value() }
+            if (matched != null) return matched
+            return if (statusCode.is4xxClientError) INVALID_REQUEST else INTERNAL_SERVER_ERROR
+        }
+    }
+}
