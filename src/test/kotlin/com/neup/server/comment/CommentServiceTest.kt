@@ -1,0 +1,104 @@
+package com.neup.server.comment
+
+import com.neup.server.TestcontainersConfiguration
+import com.neup.server.common.ApiException
+import com.neup.server.common.ErrorCode
+import com.neup.server.post.Post
+import com.neup.server.post.PostCategory
+import com.neup.server.post.PostRepository
+import com.neup.server.user.AuthProvider
+import com.neup.server.user.UserRepository
+import com.neup.server.user.UserService
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
+import org.springframework.data.repository.findByIdOrNull
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+@SpringBootTest
+@Import(TestcontainersConfiguration::class)
+class CommentServiceTest(
+    @Autowired private val commentService: CommentService,
+    @Autowired private val commentRepository: CommentRepository,
+    @Autowired private val userService: UserService,
+    @Autowired private val userRepository: UserRepository,
+    @Autowired private val postRepository: PostRepository
+) {
+
+    @Test
+    fun `여러 사람이 동시에 쓰면 쓴 수만큼 댓글 수를 센다`() {
+        val postId = newPostId()
+        val readerIds = List(20) { newUserIdWithNickname() }
+        val executor = Executors.newFixedThreadPool(8)
+        val tasks = readerIds.map { readerId ->
+            Callable { commentService.create(readerId, postId, CreateCommentRequest("댓글")) }
+        }
+
+        executor.invokeAll(tasks).forEach { it.get() }
+        executor.shutdown()
+
+        assertEquals(20, commentCount(postId))
+    }
+
+    @Test
+    fun `한 사람이 1시간에 61번째로 쓰면 429로 막고 댓글 수는 그대로다`() {
+        val postId = newPostId()
+        val readerId = newUserIdWithNickname()
+        val reader = userRepository.findByIdOrNull(readerId) ?: error("사용자를 만들지 못함")
+        val comments = List(60) { Comment(postId, reader, "댓글", Instant.now()) }
+        commentRepository.saveAll(comments)
+
+        val exception = assertFailsWith<ApiException> {
+            commentService.create(readerId, postId, CreateCommentRequest("댓글"))
+        }
+
+        assertEquals(ErrorCode.TOO_MANY_REQUESTS, exception.errorCode)
+        assertEquals(0, commentCount(postId))
+    }
+
+    @Test
+    fun `1시간이 지난 댓글은 한도에 세지 않는다`() {
+        val postId = newPostId()
+        val readerId = newUserIdWithNickname()
+        val reader = userRepository.findByIdOrNull(readerId) ?: error("사용자를 만들지 못함")
+        val oldCreatedAt = Instant.now().minusSeconds(3601)
+        val comments = List(60) { Comment(postId, reader, "댓글", oldCreatedAt) }
+        commentRepository.saveAll(comments)
+
+        commentService.create(readerId, postId, CreateCommentRequest("댓글"))
+
+        assertEquals(1, commentCount(postId))
+    }
+
+    private fun commentCount(postId: Long): Int =
+        postRepository.findByIdOrNull(postId)?.commentCount ?: error("글이 없음")
+
+    private fun newUserIdWithNickname(): Long {
+        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+        val nickname = "c" + UUID.randomUUID().toString().replace("-", "").take(10)
+        userService.changeNickname(userId, nickname)
+        return userId
+    }
+
+    private fun newPostId(): Long {
+        val authorId = newUserIdWithNickname()
+        val author = userRepository.findByIdOrNull(authorId) ?: error("작성자를 만들지 못함")
+        val post = Post(
+            author = author,
+            subjectName = "뜨개질",
+            category = PostCategory.HOBBY,
+            reason = "빠진 이유",
+            nextStep = null,
+            starters = emptyList(),
+            hooks = emptySet(),
+            createdAt = Instant.now()
+        )
+        return postRepository.save(post).id
+    }
+}

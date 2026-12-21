@@ -31,4 +31,8 @@ interface PostRepository : JpaRepository<Post, Long> {
     @Modifying
     @Query("update Post p set p.thanksCount = p.thanksCount + :delta where p.id = :postId")
     fun addThanksCount(postId: Long, delta: Int): Int
+
+    @Modifying
+    @Query("update Post p set p.commentCount = p.commentCount + :delta where p.id = :postId")
+    fun addCommentCount(postId: Long, delta: Int): Int
 }
