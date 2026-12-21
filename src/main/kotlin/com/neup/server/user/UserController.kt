@@ -17,6 +17,9 @@ class UserController(private val userService: UserService) {
     @GetMapping("/me")
     fun getMe(@AuthenticationPrincipal jwt: Jwt): UserResponse = userService.getMe(jwt.userId())
 
+    @GetMapping("/me/stats")
+    fun getMyStats(@AuthenticationPrincipal jwt: Jwt): UserStatsResponse = userService.getStats(jwt.userId())
+
     @PatchMapping("/me")
     fun updateMe(
         @AuthenticationPrincipal jwt: Jwt,

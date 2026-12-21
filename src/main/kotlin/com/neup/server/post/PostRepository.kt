@@ -31,6 +31,16 @@ interface PostRepository : JpaRepository<Post, Long> {
     )
     fun findPageByAuthorId(authorId: Long, cursor: Long?, limit: Limit): List<Post>
 
+    // 두 숫자를 한 쿼리로 읽어 글 수와 합계가 서로 다른 시점의 값이 되지 않게 합니다.
+    @Query(
+        """
+        select new com.neup.server.post.PostStats(count(p), coalesce(sum(p.thanksCount), 0))
+        from Post p
+        where p.author.id = :authorId
+        """
+    )
+    fun findStatsByAuthorId(authorId: Long): PostStats
+
     @Query("select p.author.id from Post p where p.id = :postId")
     fun findAuthorIdById(postId: Long): Long?
 
