@@ -46,6 +46,26 @@ class DeleteCommentTest(
     }
 
     @Test
+    fun `글 상세의 댓글 수는 쓰면 늘고 지우면 준다`() {
+        val postId = createPostId(users.newAuthorId())
+        val readerId = users.newAuthorId()
+        mockMvc.get("/api/v1/posts/$postId").andExpect {
+            jsonPath("$.commentCount") { value(0) }
+        }
+        val commentId = createCommentId(postId, readerId)
+        createCommentId(postId, readerId)
+        mockMvc.get("/api/v1/posts/$postId").andExpect {
+            jsonPath("$.commentCount") { value(2) }
+        }
+
+        deleteComment(postId, commentId, readerId)
+
+        mockMvc.get("/api/v1/posts/$postId").andExpect {
+            jsonPath("$.commentCount") { value(1) }
+        }
+    }
+
+    @Test
     fun `이미 지운 댓글을 다시 지우면 404로 응답한다`() {
         val postId = createPostId(users.newAuthorId())
         val readerId = users.newAuthorId()

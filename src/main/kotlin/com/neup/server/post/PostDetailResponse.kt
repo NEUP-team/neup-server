@@ -14,6 +14,7 @@ data class PostDetailResponse(
     val thanksCount: Int,
     val isThanked: Boolean,
     val isMine: Boolean,
+    val commentCount: Int,
     val createdAt: Instant
 ) {
     companion object {
@@ -34,6 +35,7 @@ data class PostDetailResponse(
                 thanksCount = post.thanksCount,
                 isThanked = isThanked,
                 isMine = post.author.id == viewerId,
+                commentCount = post.commentCount,
                 createdAt = post.createdAt
             )
         }
