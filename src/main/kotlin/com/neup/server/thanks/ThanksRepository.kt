@@ -1,0 +1,25 @@
+package com.neup.server.thanks
+
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
+import java.time.Instant
+
+interface ThanksRepository : JpaRepository<Thanks, ThanksId> {
+
+    // 같은 사람이 동시에 여러 번 보내도 한 줄만 남도록 기본 키 충돌을 DB가 걸러 냅니다.
+    @Modifying
+    @Query(
+        value = """
+        insert into post_thanks (post_id, user_id, created_at)
+        values (:postId, :userId, :createdAt)
+        on conflict do nothing
+        """,
+        nativeQuery = true
+    )
+    fun insertIfAbsent(postId: Long, userId: Long, createdAt: Instant): Int
+
+    @Modifying
+    @Query("delete from Thanks t where t.id.postId = :postId and t.id.userId = :userId")
+    fun deleteByPostIdAndUserId(postId: Long, userId: Long): Int
+}

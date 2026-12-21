@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -56,6 +57,25 @@ class GetPostDetailTest(
         mockMvc.get("/api/v1/posts/$postId") { users.bearer(this, users.newUserId()) }.andExpect {
             status { isOk() }
             jsonPath("$.isMine") { value(false) }
+        }
+    }
+
+    @Test
+    fun `덕분에 빠졌어요를 보낸 사람이 보면 isThanked는 true, 다른 사람과 비로그인은 false다`() {
+        val postId = createPostId(users.newAuthorId())
+        val readerId = users.newAuthorId()
+        mockMvc.post("/api/v1/posts/$postId/thanks") { users.bearer(this, readerId) }
+
+        mockMvc.get("/api/v1/posts/$postId") { users.bearer(this, readerId) }.andExpect {
+            status { isOk() }
+            jsonPath("$.thanksCount") { value(1) }
+            jsonPath("$.isThanked") { value(true) }
+        }
+        mockMvc.get("/api/v1/posts/$postId") { users.bearer(this, users.newAuthorId()) }.andExpect {
+            jsonPath("$.isThanked") { value(false) }
+        }
+        mockMvc.get("/api/v1/posts/$postId").andExpect {
+            jsonPath("$.isThanked") { value(false) }
         }
     }
 

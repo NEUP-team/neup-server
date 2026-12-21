@@ -2,6 +2,7 @@ package com.neup.server.post
 
 import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
@@ -19,4 +20,15 @@ interface PostRepository : JpaRepository<Post, Long> {
         """
     )
     fun findPage(category: PostCategory?, hook: PostHook?, cursor: Long?, limit: Limit): List<Post>
+
+    @Query("select p.author.id from Post p where p.id = :postId")
+    fun findAuthorIdById(postId: Long): Long?
+
+    @Query("select p.thanksCount from Post p where p.id = :postId")
+    fun findThanksCountById(postId: Long): Int?
+
+    // 읽고 더해 쓰면 동시 요청에 수가 어긋나므로 DB에서 한 번에 더합니다.
+    @Modifying
+    @Query("update Post p set p.thanksCount = p.thanksCount + :delta where p.id = :postId")
+    fun addThanksCount(postId: Long, delta: Int): Int
 }
