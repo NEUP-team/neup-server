@@ -3,3 +3,19 @@ spring:
     url:
     username:
     password:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id:
+            client-secret:
+          kakao:
+            client-id:
+            client-secret:
+
+neup:
+  auth:
+    front-url: http://localhost:8080
+    token-secret:
+    cookie-secure: false

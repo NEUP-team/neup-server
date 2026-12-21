@@ -11,13 +11,13 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class ErrorTestController {
 
-    @GetMapping("/test/errors/api")
+    @GetMapping("/api/v1/test/errors/api")
     fun throwApiException(): Unit = throw ApiException(ErrorCode.NOT_FOUND)
 
-    @GetMapping("/test/errors/unexpected")
+    @GetMapping("/api/v1/test/errors/unexpected")
     fun throwUnexpectedException(): Unit = throw IllegalStateException("테스트 예외")
 
-    @PostMapping("/test/errors/validation")
+    @PostMapping("/api/v1/test/errors/validation")
     fun validate(@Valid @RequestBody request: ErrorTestRequest): ErrorTestRequest = request
 }
 

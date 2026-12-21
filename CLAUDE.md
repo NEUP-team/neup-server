@@ -9,6 +9,17 @@
 - 문구에 "사랑"을 쓰지 않고 "최애"와 "빠지다"를 씁니다.
 - 코드 이름은 화면과 같습니다: 소개 글 `post`, 대상 `subject`, 종류 `category`, 빠진 이유 `reason`, 입문 자료 `starter`, 다음 한 걸음 `nextStep`, 빠지는 포인트 `hook`, 덕분에 빠졌어요 `thanks`, 댓글 `comment`, 담아 두기 `bookmark`, 소개한 사람 `author`, 새 소식 `reaction`
 
+## 보안·안정성 (최우선)
+
+- 보안과 안정성은 기능·속도·편의보다 항상 먼저입니다. 확실하지 않으면 기능을 줄이거나 미루고, 나쁜 사용자가 있다고 보고 만듭니다.
+- 모든 입력은 서버에서 다시 검사합니다. 글자 수·개수·형식은 요청 DTO의 Bean Validation으로, 요청 본문·목록 `size`·파라미터에는 상한을 둡니다.
+- API마다 반복 요청 제한을 둡니다. 같은 사용자(비로그인은 IP)가 짧은 시간에 많이 보내면 `429 TOO_MANY_REQUESTS`로 막고, 로그인·쓰기·댓글·덕분에 빠졌어요는 더 엄격하게 둡니다.
+- API마다 인증과 권한(내 것만 고치고 지우기)을 서버에서 확인합니다. 화면이 버튼을 숨긴 것을 권한으로 보지 않습니다.
+- 외부 호출(카카오·구글 등)에는 타임아웃을 둡니다. 한 요청이 DB·메모리를 끝없이 쓰지 않게 조회 개수에 상한을 둡니다.
+- 오류 응답에 내부 정보(예외 메시지, 스택, SQL, 다른 사용자 존재 여부)를 담지 않습니다. 토큰·쿠키는 HttpOnly·서명·만료를 갖추고, 비밀 값은 원문 대신 해시로 저장합니다.
+- 테스트는 성공뿐 아니라 실패 경우(검증 위반, 권한 없음, 제한 초과, 위조·만료 토큰)를 확인합니다.
+- PR 본문 "보안·안정성"에 이번 변경이 막은 공격과 장애, 남은 위험을 적습니다.
+
 ## 기술 스택
 
 - Kotlin, Spring Boot 4.x(뼈대를 만들 때 최신 안정 버전), Java 21, Gradle Kotlin DSL. 버전은 `gradle/libs.versions.toml`에서 관리합니다.
@@ -30,6 +41,7 @@
 - 목록은 커서 방식 `?cursor=&size=`, 응답 `{ items, nextCursor }`.
 - 오류 응답은 한 형태: `{ code, message }`. `code`는 `POST_NOT_FOUND`처럼 대문자 스네이크. 처리는 `common/`의 `@RestControllerAdvice` 한 곳에서 합니다.
 - 입력 제한(글자 수·개수)은 요청 DTO의 Bean Validation으로 검사합니다.
+- 반복 요청 제한에 걸리면 `429 TOO_MANY_REQUESTS`로 응답합니다.
 
 ## 코드 규칙
 
@@ -50,7 +62,7 @@
 - 이슈 등록 → `develop` 기준 `<type>/<이슈번호>-<설명>` 브랜치 → 구현·테스트 → 커밋 → 푸시 → PR → CI 통과 시 `develop`에 머지.
 - 이슈 하나는 API 기능 하나(또는 같은 목적의 준비 작업 묶음)입니다.
 - 커밋 메시지 `<type>: <요약>`(`feat`/`fix`/`refactor`/`style`/`chore`/`rename`, scope 없음), 본문에 이유 한두 줄. 커밋 하나에 목적 하나.
-- PR 본문: 작업 내용 → 주요 변경 사항 → 규칙에 없어 정한 것(이유 포함) → 테스트. 관련 이슈는 `Closes #N`.
+- PR 본문: 작업 내용 → 주요 변경 사항 → 보안·안정성 → 규칙에 없어 정한 것(이유 포함) → 테스트. 관련 이슈는 `Closes #N`.
 - 이슈·PR 담당자는 `GwonDongHyeon21`, 라벨은 주된 type 하나(`feat` → `feature`, 나머지는 type 이름과 같음).
 - 커밋 작성자는 `GwonDongHyeon21 <173195988+GwonDongHyeon21@users.noreply.github.com>`. 커밋 메시지와 이슈·PR 본문에 Claude 표기(`Co-Authored-By: Claude`, `Generated with Claude Code` 등)를 넣지 않습니다.
 - 다음은 자동으로 하지 않고 멈춰서 묻습니다.
