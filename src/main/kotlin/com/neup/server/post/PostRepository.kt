@@ -21,6 +21,16 @@ interface PostRepository : JpaRepository<Post, Long> {
     )
     fun findPage(category: PostCategory?, hook: PostHook?, cursor: Long?, limit: Limit): List<Post>
 
+    @Query(
+        """
+        select p from Post p
+        where p.author.id = :authorId
+          and (:cursor is null or p.id < :cursor)
+        order by p.id desc
+        """
+    )
+    fun findPageByAuthorId(authorId: Long, cursor: Long?, limit: Limit): List<Post>
+
     @Query("select p.author.id from Post p where p.id = :postId")
     fun findAuthorIdById(postId: Long): Long?
 

@@ -60,6 +60,15 @@ class PostService(
     }
 
     @Transactional(readOnly = true)
+    fun getMyPage(userId: Long, cursor: String?, size: Int): PostListResponse {
+        val cursorId = CursorParser.parseId(cursor)
+        // 토큰은 맞지만 사용자가 없으면(지워진 계정) 내 정보와 같이 로그인부터 다시 하게 합니다.
+        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        val posts = postRepository.findPageByAuthorId(userId, cursorId, Limit.of(fetchSizeOf(size)))
+        return toListResponse(posts, size)
+    }
+
+    @Transactional(readOnly = true)
     fun getDetail(postId: Long, viewerId: Long?): PostDetailResponse {
         val post = postRepository.findByIdOrNull(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val isThanked = viewerId != null && thanksRepository.existsById(ThanksId(postId, viewerId))
