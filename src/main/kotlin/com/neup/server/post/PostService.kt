@@ -4,6 +4,7 @@ import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.data.domain.Limit
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -48,9 +49,28 @@ class PostService(
     }
 
     @Transactional(readOnly = true)
+    fun getPage(category: PostCategory?, hook: PostHook?, cursor: String?, size: Int): PostListResponse {
+        val cursorId = parseCursor(cursor)
+        // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
+        val fetchSize = size + 1
+        val posts = postRepository.findPage(category, hook, cursorId, Limit.of(fetchSize))
+        val pagePosts = posts.take(size)
+        val nextCursor = if (posts.size > size) pagePosts.last().id.toString() else null
+        val items = pagePosts.map { post -> PostResponse.from(post) }
+        return PostListResponse(items, nextCursor)
+    }
+
+    @Transactional(readOnly = true)
     fun getDetail(postId: Long, viewerId: Long?): PostDetailResponse {
         val post = postRepository.findByIdOrNull(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         return PostDetailResponse.from(post, viewerId)
+    }
+
+    private fun parseCursor(cursor: String?): Long? {
+        if (cursor == null) return null
+        val cursorId = cursor.toLongOrNull() ?: throw ApiException(ErrorCode.INVALID_REQUEST)
+        if (cursorId <= 0) throw ApiException(ErrorCode.INVALID_REQUEST)
+        return cursorId
     }
 
     companion object {

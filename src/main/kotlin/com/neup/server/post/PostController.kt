@@ -2,6 +2,8 @@ package com.neup.server.post
 
 import com.neup.server.auth.userId
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
@@ -10,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.net.URI
 
@@ -26,6 +29,14 @@ class PostController(private val postService: PostService) {
         val location = URI.create("/api/v1/posts/${post.id}")
         return ResponseEntity.created(location).body(post)
     }
+
+    @GetMapping
+    fun getPosts(
+        @RequestParam(required = false) category: PostCategory?,
+        @RequestParam(required = false) hook: PostHook?,
+        @RequestParam(required = false) cursor: String?,
+        @RequestParam(defaultValue = "20") @Min(1) @Max(50) size: Int
+    ): PostListResponse = postService.getPage(category, hook, cursor, size)
 
     @GetMapping("/{postId}")
     fun getPost(
