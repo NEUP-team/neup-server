@@ -18,7 +18,6 @@ import java.time.Clock
 import java.time.Duration
 import java.util.Base64
 import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 // Cloud Run은 인스턴스가 여러 개라 세션에 두면 로그인 도중 다른 인스턴스로 가면 실패합니다. 그래서 서명한 쿠키에 둡니다.
 @Component
@@ -27,7 +26,7 @@ class CookieOAuth2AuthorizationRequestRepository(
     private val clock: Clock
 ) : AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
 
-    private val signingKey = SecretKeySpec(deriveKey(properties.tokenSecret), HMAC_ALGORITHM)
+    private val signingKey = TokenKeys.derive(properties.tokenSecret, KEY_PURPOSE)
 
     override fun loadAuthorizationRequest(request: HttpServletRequest): OAuth2AuthorizationRequest? {
         val value = request.cookies?.firstOrNull { it.name == COOKIE_NAME }?.value ?: return null
@@ -106,12 +105,5 @@ class CookieOAuth2AuthorizationRequestRepository(
         private val DESERIALIZATION_FILTER: ObjectInputFilter = ObjectInputFilter.Config.createFilter(
             "maxdepth=10;maxrefs=1000;maxbytes=8192;org.springframework.security.**;java.util.*;java.lang.*;!*"
         )
-
-        // 액세스 토큰 서명 키를 그대로 쓰지 않고 용도별 키를 따로 만듭니다.
-        private fun deriveKey(secret: String): ByteArray {
-            val mac = Mac.getInstance(HMAC_ALGORITHM)
-            mac.init(SecretKeySpec(secret.toByteArray(), HMAC_ALGORITHM))
-            return mac.doFinal(KEY_PURPOSE.toByteArray())
-        }
     }
 }

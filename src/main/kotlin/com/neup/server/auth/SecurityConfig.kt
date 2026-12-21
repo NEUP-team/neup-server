@@ -40,6 +40,11 @@ class SecurityConfig(private val properties: AuthProperties) {
                 login.successHandler(successHandler)
                 login.failureHandler(failureHandler)
             }
+            .oauth2ResourceServer {
+                it.jwt { }
+                it.authenticationEntryPoint(entryPoint)
+                it.accessDeniedHandler(entryPoint)
+            }
             .exceptionHandling {
                 it.authenticationEntryPoint(entryPoint)
                 it.accessDeniedHandler(entryPoint)

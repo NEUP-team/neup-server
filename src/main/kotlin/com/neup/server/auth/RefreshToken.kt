@@ -26,4 +26,12 @@ class RefreshToken(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0
+
+    @Column
+    var usedAt: Instant? = null
+        protected set
+
+    fun markUsed(now: Instant) {
+        usedAt = now
+    }
 }
