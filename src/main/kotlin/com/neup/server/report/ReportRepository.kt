@@ -11,6 +11,12 @@ interface ReportRepository : JpaRepository<Report, Long> {
 
     fun existsByReporterIdAndTargetTypeAndPostId(reporterId: Long, targetType: ReportTargetType, postId: Long): Boolean
 
+    fun existsByReporterIdAndTargetTypeAndCommentId(
+        reporterId: Long,
+        targetType: ReportTargetType,
+        commentId: Long
+    ): Boolean
+
     // 같은 사람이 동시에 여러 번 신고해도 한 줄만 남도록 고유 키 충돌을 DB가 걸러 냅니다.
     @Modifying
     @Query(

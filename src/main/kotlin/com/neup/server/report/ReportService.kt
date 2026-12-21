@@ -1,5 +1,6 @@
 package com.neup.server.report
 
+import com.neup.server.comment.CommentRepository
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
@@ -17,6 +18,7 @@ import java.time.Duration
 class ReportService(
     private val reportRepository: ReportRepository,
     private val postRepository: PostRepository,
+    private val commentRepository: CommentRepository,
     private val userRepository: UserRepository,
     private val rateLimiter: RateLimiter,
     private val properties: ReportProperties,
@@ -41,6 +43,32 @@ class ReportService(
             reason = request.reason.name,
             detail = normalizeDetail(request.detail),
             contentSnapshot = postSnapshot(post),
+            createdAt = clock.instant()
+        )
+    }
+
+    @Transactional
+    fun reportComment(userId: Long, postId: Long, commentId: Long, request: ReportRequest) {
+        checkRateLimit(userId)
+        lockReporter(userId)
+        postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val comment = commentRepository.findByIdAndPostId(commentId, postId)
+            ?: throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
+        val commentAuthorId = comment.author.id
+        if (commentAuthorId == userId) throw ApiException(ErrorCode.CANNOT_REPORT_OWN_COMMENT)
+        if (reportRepository.existsByReporterIdAndTargetTypeAndCommentId(userId, ReportTargetType.COMMENT, commentId)) {
+            return
+        }
+        checkDailyLimit(userId)
+        reportRepository.insertIfAbsent(
+            reporterId = userId,
+            targetType = ReportTargetType.COMMENT.name,
+            postId = postId,
+            commentId = commentId,
+            targetUserId = commentAuthorId,
+            reason = request.reason.name,
+            detail = normalizeDetail(request.detail),
+            contentSnapshot = comment.content,
             createdAt = clock.instant()
         )
     }

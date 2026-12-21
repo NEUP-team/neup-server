@@ -25,4 +25,15 @@ class ReportController(private val reportService: ReportService) {
     ) {
         reportService.reportPost(jwt.userId(), postId, request)
     }
+
+    @PostMapping("/comments/{commentId}/reports")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun reportComment(
+        @PathVariable postId: Long,
+        @PathVariable commentId: Long,
+        @AuthenticationPrincipal jwt: Jwt,
+        @Valid @RequestBody request: ReportRequest
+    ) {
+        reportService.reportComment(jwt.userId(), postId, commentId, request)
+    }
 }
