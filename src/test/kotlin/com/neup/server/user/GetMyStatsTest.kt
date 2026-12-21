@@ -62,13 +62,34 @@ class GetMyStatsTest(
     }
 
     @Test
-    fun `쓴 글이 없으면 둘 다 0이다`() {
+    fun `쓴 글과 담은 글이 없으면 모두 0이다`() {
         val myId = users.newUserId()
 
         getStats(myId).andExpect {
             status { isOk() }
             jsonPath("$.postCount") { value(0) }
             jsonPath("$.thanksCount") { value(0) }
+            jsonPath("$.bookmarkCount") { value(0) }
+        }
+    }
+
+    @Test
+    fun `내가 담아 둔 글 수를 주고 풀면 줄어든다`() {
+        val myId = users.newAuthorId()
+        val authorId = users.newAuthorId()
+        val firstPostId = createPostId(authorId)
+        val secondPostId = createPostId(authorId)
+        addBookmark(firstPostId, myId)
+        addBookmark(secondPostId, myId)
+        addBookmark(firstPostId, users.newAuthorId())
+
+        getStats(myId).andExpect {
+            jsonPath("$.postCount") { value(0) }
+            jsonPath("$.bookmarkCount") { value(2) }
+        }
+        mockMvc.delete("/api/v1/posts/$firstPostId/bookmarks") { users.bearer(this, myId) }.andExpect { status { isOk() } }
+        getStats(myId).andExpect {
+            jsonPath("$.bookmarkCount") { value(1) }
         }
     }
 
@@ -99,6 +120,10 @@ class GetMyStatsTest(
     }
 
     private fun getStats(userId: Long) = mockMvc.get("/api/v1/users/me/stats") { users.bearer(this, userId) }
+
+    private fun addBookmark(postId: Long, userId: Long) {
+        mockMvc.post("/api/v1/posts/$postId/bookmarks") { users.bearer(this, userId) }.andExpect { status { isOk() } }
+    }
 
     private fun sendThanks(postId: Long, userId: Long) {
         mockMvc.post("/api/v1/posts/$postId/thanks") { users.bearer(this, userId) }.andExpect { status { isOk() } }
