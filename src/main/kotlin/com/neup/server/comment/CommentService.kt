@@ -73,6 +73,20 @@ class CommentService(
         return CommentListResponse(items, nextCursor)
     }
 
+    @Transactional
+    fun delete(userId: Long, postId: Long, commentId: Long) {
+        checkRateLimit(userId)
+        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        if (!postRepository.existsById(postId)) throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val authorId = commentRepository.findAuthorIdByIdAndPostId(commentId, postId)
+            ?: throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
+        if (authorId != userId) throw ApiException(ErrorCode.FORBIDDEN)
+        // 같은 댓글을 동시에 여러 번 지워도 수는 한 번만 빼도록 실제로 지운 줄 수를 봅니다.
+        val deleted = commentRepository.deleteByIdAndAuthorId(commentId, userId)
+        if (deleted == 0) throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
+        postRepository.addCommentCount(postId, -1)
+    }
+
     // 쓰기·지우기를 번갈아 보내 글쓴이의 새 소식을 도배하지 못하게 사용자 단위로 더 엄격히 막습니다.
     private fun checkRateLimit(userId: Long) {
         if (!rateLimiter.tryAcquire("COMMENT:$userId", properties.maxChangesPerMinute)) {

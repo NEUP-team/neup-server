@@ -76,6 +76,25 @@ class CommentServiceTest(
         assertEquals(1, commentCount(postId))
     }
 
+    @Test
+    fun `같은 댓글을 동시에 여러 번 지워도 댓글 수는 한 번만 뺀다`() {
+        val postId = newPostId()
+        val readerId = newUserIdWithNickname()
+        val keptComment = commentService.create(readerId, postId, CreateCommentRequest("남길 댓글"))
+        val deletedComment = commentService.create(readerId, postId, CreateCommentRequest("지울 댓글"))
+        val executor = Executors.newFixedThreadPool(4)
+        val tasks = List(4) {
+            Callable { runCatching { commentService.delete(readerId, postId, deletedComment.id) } }
+        }
+
+        val results = executor.invokeAll(tasks).map { it.get() }
+        executor.shutdown()
+
+        assertEquals(1, results.count { it.isSuccess })
+        assertEquals(1, commentCount(postId))
+        assertEquals(listOf(keptComment.id), commentRepository.findAll().filter { it.postId == postId }.map { it.id })
+    }
+
     private fun commentCount(postId: Long): Int =
         postRepository.findByIdOrNull(postId)?.commentCount ?: error("글이 없음")
 

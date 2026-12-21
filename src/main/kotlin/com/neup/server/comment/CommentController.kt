@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Min
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -35,4 +36,14 @@ class CommentController(private val commentService: CommentService) {
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestBody request: CreateCommentRequest
     ): CommentResponse = commentService.create(jwt.userId(), postId, request)
+
+    @DeleteMapping("/{commentId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun deleteComment(
+        @PathVariable postId: Long,
+        @PathVariable commentId: Long,
+        @AuthenticationPrincipal jwt: Jwt
+    ) {
+        commentService.delete(jwt.userId(), postId, commentId)
+    }
 }
