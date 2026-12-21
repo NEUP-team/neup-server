@@ -16,3 +16,11 @@ spring:
 
 server:
   port: ${PORT:8081}
+  forward-headers-strategy: native
+
+neup:
+  rate-limit:
+    auth-per-minute: 20
+    write-per-minute: 30
+    read-per-minute: 300
+    max-tracked-clients: 100000
