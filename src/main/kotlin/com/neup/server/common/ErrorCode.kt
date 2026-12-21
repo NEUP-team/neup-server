@@ -13,6 +13,7 @@ enum class ErrorCode(
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     NICKNAME_REQUIRED(HttpStatus.FORBIDDEN, "닉네임을 먼저 정해 주세요."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "찾을 수 없는 주소입니다."),
+    POST_NOT_FOUND(HttpStatus.NOT_FOUND, "소개 글을 찾을 수 없습니다."),
     NICKNAME_DUPLICATED(HttpStatus.CONFLICT, "다른 사람이 쓰고 있는 닉네임입니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
     PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "요청 본문이 너무 큽니다."),

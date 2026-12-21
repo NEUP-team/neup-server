@@ -4,6 +4,7 @@ import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -44,6 +45,12 @@ class PostService(
         )
         val savedPost = postRepository.save(post)
         return PostDetailResponse.from(savedPost, userId)
+    }
+
+    @Transactional(readOnly = true)
+    fun getDetail(postId: Long, viewerId: Long?): PostDetailResponse {
+        val post = postRepository.findByIdOrNull(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        return PostDetailResponse.from(post, viewerId)
     }
 
     companion object {
