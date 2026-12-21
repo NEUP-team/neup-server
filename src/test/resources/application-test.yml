@@ -3,3 +3,19 @@ neup:
     auth-per-minute: 10000
     write-per-minute: 10000
     read-per-minute: 10000
+  auth:
+    front-url: http://localhost:8080
+    token-secret: test-token-secret-at-least-32-bytes-long
+    cookie-secure: true
+
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: test-google-client-id
+            client-secret: test-google-client-secret
+          kakao:
+            client-id: test-kakao-client-id
+            client-secret: test-kakao-client-secret
