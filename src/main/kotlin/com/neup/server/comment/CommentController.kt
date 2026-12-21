@@ -2,19 +2,31 @@ package com.neup.server.comment
 
 import com.neup.server.auth.userId
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/api/v1/posts/{postId}/comments")
 class CommentController(private val commentService: CommentService) {
+
+    @GetMapping
+    fun getComments(
+        @PathVariable postId: Long,
+        @AuthenticationPrincipal jwt: Jwt?,
+        @RequestParam(required = false) cursor: String?,
+        @RequestParam(defaultValue = "20") @Min(1) @Max(50) size: Int
+    ): CommentListResponse = commentService.getPage(postId, jwt?.userId(), cursor, size)
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

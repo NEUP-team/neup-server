@@ -1,6 +1,7 @@
 package com.neup.server.comment
 
 import com.neup.server.common.ApiException
+import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
 import com.neup.server.post.PostRepository
@@ -8,6 +9,7 @@ import com.neup.server.thanks.ThanksId
 import com.neup.server.thanks.ThanksRepository
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.data.domain.Limit
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -47,6 +49,28 @@ class CommentService(
         postRepository.addCommentCount(postId, 1)
         val hasSentThanks = thanksRepository.existsById(ThanksId(postId, userId))
         return CommentResponse.from(savedComment, postAuthorId, hasSentThanks, userId)
+    }
+
+    @Transactional(readOnly = true)
+    fun getPage(postId: Long, viewerId: Long?, cursor: String?, size: Int): CommentListResponse {
+        val cursorId = CursorParser.parseId(cursor)
+        val postAuthorId = postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
+        val fetchSize = size + 1
+        val comments = commentRepository.findPage(postId, cursorId, Limit.of(fetchSize))
+        val pageComments = comments.take(size)
+        val nextCursor = if (comments.size > size) pageComments.last().id.toString() else null
+        val authorIds = pageComments.map { comment -> comment.author.id }.toSet()
+        val thankedAuthorIds = if (authorIds.isEmpty()) {
+            emptySet()
+        } else {
+            thanksRepository.findUserIdsByPostIdAndUserIdIn(postId, authorIds).toSet()
+        }
+        val items = pageComments.map { comment ->
+            val hasSentThanks = comment.author.id in thankedAuthorIds
+            CommentResponse.from(comment, postAuthorId, hasSentThanks, viewerId)
+        }
+        return CommentListResponse(items, nextCursor)
     }
 
     // 쓰기·지우기를 번갈아 보내 글쓴이의 새 소식을 도배하지 못하게 사용자 단위로 더 엄격히 막습니다.
