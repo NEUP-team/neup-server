@@ -10,6 +10,7 @@ import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -43,4 +44,11 @@ class PostController(private val postService: PostService) {
         @PathVariable postId: Long,
         @AuthenticationPrincipal jwt: Jwt?
     ): PostDetailResponse = postService.getDetail(postId, jwt?.userId())
+
+    @PutMapping("/{postId}")
+    fun editPost(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable postId: Long,
+        @Valid @RequestBody request: PostRequest
+    ): PostDetailResponse = postService.edit(jwt.userId(), postId, request)
 }

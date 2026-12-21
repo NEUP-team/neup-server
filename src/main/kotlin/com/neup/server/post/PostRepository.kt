@@ -1,7 +1,9 @@
 package com.neup.server.post
 
+import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
@@ -9,6 +11,10 @@ import java.time.Instant
 interface PostRepository : JpaRepository<Post, Long> {
 
     fun countByAuthorIdAndCreatedAtAfter(authorId: Long, createdAt: Instant): Long
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Post p where p.id = :postId")
+    fun findByIdForUpdate(postId: Long): Post?
 
     @Query(
         """
