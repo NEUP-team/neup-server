@@ -63,4 +63,18 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
 
     @Query("select max(r.id) from Reaction r where r.recipientId = :recipientId")
     fun findMaxIdByRecipientId(recipientId: Long): Long?
+
+    @Modifying
+    @Query(
+        """
+        update Reaction r set r.readAt = :readAt
+        where r.id = :reactionId
+          and r.recipientId = :recipientId
+          and r.canceled = false
+          and r.readAt is null
+        """
+    )
+    fun markRead(reactionId: Long, recipientId: Long, readAt: Instant): Int
+
+    fun existsByIdAndRecipientIdAndCanceledFalse(id: Long, recipientId: Long): Boolean
 }

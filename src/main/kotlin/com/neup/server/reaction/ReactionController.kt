@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -32,5 +33,14 @@ class ReactionController(private val reactionService: ReactionService) {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun markSeen(@AuthenticationPrincipal jwt: Jwt) {
         reactionService.markSeen(jwt.userId())
+    }
+
+    @PostMapping("/{reactionId}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun markRead(
+        @PathVariable reactionId: Long,
+        @AuthenticationPrincipal jwt: Jwt
+    ) {
+        reactionService.markRead(jwt.userId(), reactionId)
     }
 }
