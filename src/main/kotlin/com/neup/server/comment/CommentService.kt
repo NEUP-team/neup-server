@@ -5,6 +5,7 @@ import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
 import com.neup.server.post.PostRepository
+import com.neup.server.reaction.ReactionService
 import com.neup.server.thanks.ThanksId
 import com.neup.server.thanks.ThanksRepository
 import com.neup.server.user.UserRepository
@@ -22,6 +23,7 @@ class CommentService(
     private val postRepository: PostRepository,
     private val userRepository: UserRepository,
     private val thanksRepository: ThanksRepository,
+    private val reactionService: ReactionService,
     private val rateLimiter: RateLimiter,
     private val properties: CommentProperties,
     private val clock: Clock
@@ -47,6 +49,7 @@ class CommentService(
         )
         val savedComment = commentRepository.save(comment)
         postRepository.addCommentCount(postId, 1)
+        reactionService.recordComment(postAuthorId, savedComment)
         val hasSentThanks = thanksRepository.existsById(ThanksId(postId, userId))
         return CommentResponse.from(savedComment, postAuthorId, hasSentThanks, userId)
     }
