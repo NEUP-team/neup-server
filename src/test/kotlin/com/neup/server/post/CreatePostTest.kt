@@ -48,6 +48,7 @@ class CreatePostTest(
             jsonPath("$.nextStep") { value("동네 뜨개 모임에 가 보기") }
             jsonPath("$.thanksCount") { value(0) }
             jsonPath("$.isThanked") { value(false) }
+            jsonPath("$.isBookmarked") { value(false) }
             jsonPath("$.isMine") { value(true) }
             jsonPath("$.createdAt") { exists() }
         }

@@ -56,6 +56,8 @@ neup:
     max-posts-per-hour: 10
   thanks:
     max-changes-per-minute: 10
+  bookmark:
+    max-changes-per-minute: 20
   comment:
     max-comments-per-hour: 60
     max-changes-per-minute: 10

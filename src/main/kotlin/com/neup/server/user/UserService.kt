@@ -1,5 +1,6 @@
 package com.neup.server.user
 
+import com.neup.server.bookmark.BookmarkRepository
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
 import com.neup.server.post.PostRepository
@@ -13,6 +14,7 @@ import java.time.Clock
 class UserService(
     private val userRepository: UserRepository,
     private val postRepository: PostRepository,
+    private val bookmarkRepository: BookmarkRepository,
     private val clock: Clock
 ) {
 
@@ -31,7 +33,8 @@ class UserService(
     fun getStats(userId: Long): UserStatsResponse {
         val user = findUser(userId)
         val stats = postRepository.findStatsByAuthorId(user.id)
-        return UserStatsResponse.from(stats)
+        val bookmarkCount = bookmarkRepository.countByUserId(user.id)
+        return UserStatsResponse.from(stats, bookmarkCount)
     }
 
     @Transactional
