@@ -1,5 +1,9 @@
 package com.neup.server.user
 
+import com.neup.server.common.ApiException
+import com.neup.server.common.ErrorCode
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -17,4 +21,27 @@ class UserService(
         val created = userRepository.save(User(provider, providerUserId, clock.instant()))
         return created.id
     }
+
+    @Transactional(readOnly = true)
+    fun getMe(userId: Long): UserResponse = UserResponse.from(findUser(userId))
+
+    @Transactional
+    fun changeNickname(userId: Long, nickname: String): UserResponse {
+        val user = findUser(userId)
+        if (userRepository.existsNicknameOfOtherUser(nickname, userId)) {
+            throw ApiException(ErrorCode.NICKNAME_DUPLICATED)
+        }
+        user.changeNickname(nickname)
+        try {
+            userRepository.flush()
+        } catch (_: DataIntegrityViolationException) {
+            // 확인과 저장 사이에 다른 사람이 같은 닉네임을 먼저 가져간 경우입니다.
+            throw ApiException(ErrorCode.NICKNAME_DUPLICATED)
+        }
+        return UserResponse.from(user)
+    }
+
+    // 토큰은 맞지만 사용자가 없으면(지워진 계정) 로그인부터 다시 하게 합니다.
+    private fun findUser(userId: Long): User =
+        userRepository.findByIdOrNull(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
 }

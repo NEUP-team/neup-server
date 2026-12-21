@@ -30,4 +30,8 @@ class User(
     @Column
     var nickname: String? = null
         protected set
+
+    fun changeNickname(newNickname: String) {
+        nickname = newNickname
+    }
 }
