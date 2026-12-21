@@ -1,0 +1,53 @@
+package com.neup.server.reaction
+
+import com.neup.server.comment.Comment
+import com.neup.server.common.CursorParser
+import com.neup.server.post.PostRepository
+import org.springframework.data.domain.Limit
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+
+@Service
+class ReactionService(
+    private val reactionRepository: ReactionRepository,
+    private val postRepository: PostRepository,
+    private val clock: Clock
+) {
+
+    @Transactional
+    fun recordThanks(recipientId: Long, actorId: Long, postId: Long) {
+        reactionRepository.upsertThanks(recipientId, actorId, postId, clock.instant())
+    }
+
+    @Transactional
+    fun cancelThanks(actorId: Long, postId: Long) {
+        reactionRepository.cancelThanks(postId, actorId)
+    }
+
+    @Transactional
+    fun recordComment(recipientId: Long, comment: Comment) {
+        if (recipientId == comment.author.id) return
+        val reaction = Reaction(
+            recipientId = recipientId,
+            actor = comment.author,
+            post = postRepository.getReferenceById(comment.postId),
+            type = ReactionType.COMMENT,
+            comment = comment,
+            createdAt = comment.createdAt
+        )
+        reactionRepository.save(reaction)
+    }
+
+    @Transactional(readOnly = true)
+    fun getPage(recipientId: Long, cursor: String?, size: Int): ReactionListResponse {
+        val cursorId = CursorParser.parseId(cursor)
+        // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
+        val fetchSize = size + 1
+        val reactions = reactionRepository.findPage(recipientId, cursorId, Limit.of(fetchSize))
+        val pageReactions = reactions.take(size)
+        val nextCursor = if (reactions.size > size) pageReactions.last().id.toString() else null
+        val items = pageReactions.map { reaction -> ReactionResponse.from(reaction) }
+        return ReactionListResponse(items, nextCursor)
+    }
+}
