@@ -1,5 +1,6 @@
 package com.neup.server.bookmark
 
+import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -8,6 +9,18 @@ import java.time.Instant
 interface BookmarkRepository : JpaRepository<Bookmark, Long> {
 
     fun existsByPostIdAndUserId(postId: Long, userId: Long): Boolean
+
+    @Query(
+        """
+        select b from Bookmark b
+        join fetch b.post p
+        join fetch p.author
+        where b.userId = :userId
+          and (:cursor is null or b.id < :cursor)
+        order by b.id desc
+        """
+    )
+    fun findPageByUserId(userId: Long, cursor: Long?, limit: Limit): List<Bookmark>
 
     // 같은 사람이 동시에 여러 번 담아도 한 줄만 남도록 고유 키 충돌을 DB가 걸러 냅니다.
     @Modifying

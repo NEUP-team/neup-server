@@ -1,11 +1,15 @@
 package com.neup.server.bookmark
 
 import com.neup.server.common.ApiException
+import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
+import com.neup.server.post.PostListResponse
 import com.neup.server.post.PostRepository
+import com.neup.server.post.PostResponse
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.data.domain.Limit
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -37,6 +41,20 @@ class BookmarkService(
         checkOthersPost(userId, postId)
         bookmarkRepository.deleteByPostIdAndUserId(postId, userId)
         return BookmarkResponse(false)
+    }
+
+    @Transactional(readOnly = true)
+    fun getMyPage(userId: Long, cursor: String?, size: Int): PostListResponse {
+        val cursorId = CursorParser.parseId(cursor)
+        checkUserExists(userId)
+        // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
+        val fetchSize = size + 1
+        val bookmarks = bookmarkRepository.findPageByUserId(userId, cursorId, Limit.of(fetchSize))
+        val pageBookmarks = bookmarks.take(size)
+        // 커서는 글 번호가 아니라 담은 순서이므로 담아 둔 줄의 번호를 씁니다.
+        val nextCursor = if (bookmarks.size > size) pageBookmarks.last().id.toString() else null
+        val items = pageBookmarks.map { bookmark -> PostResponse.from(bookmark.post) }
+        return PostListResponse(items, nextCursor)
     }
 
     private fun checkRateLimit(userId: Long) {
