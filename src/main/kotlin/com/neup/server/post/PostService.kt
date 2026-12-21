@@ -95,6 +95,15 @@ class PostService(
         return toListResponse(posts, size)
     }
 
+    // 소개한 사람 조회와 같은 기준으로, 지우지 않은 글이 없는 사람은 없는 사람과 같게 404로 답합니다.
+    @Transactional(readOnly = true)
+    fun getUserPage(authorId: Long, cursor: String?, size: Int): PostListResponse {
+        val cursorId = CursorParser.parseId(cursor)
+        if (!postRepository.existsByAuthorIdAndDeletedAtIsNull(authorId)) throw ApiException(ErrorCode.USER_NOT_FOUND)
+        val posts = postRepository.findPageByAuthorId(authorId, cursorId, Limit.of(fetchSizeOf(size)))
+        return toListResponse(posts, size)
+    }
+
     @Transactional(readOnly = true)
     fun getDetail(postId: Long, viewerId: Long?): PostDetailResponse {
         val post = postRepository.findActiveById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
