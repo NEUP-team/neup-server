@@ -4,15 +4,19 @@ import com.neup.server.auth.userId
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
+import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.net.URI
 
@@ -23,7 +27,7 @@ class PostController(private val postService: PostService) {
     @PostMapping
     fun createPost(
         @AuthenticationPrincipal jwt: Jwt,
-        @Valid @RequestBody request: CreatePostRequest
+        @Valid @RequestBody request: PostRequest
     ): ResponseEntity<PostDetailResponse> {
         val post = postService.create(jwt.userId(), request)
         val location = URI.create("/api/v1/posts/${post.id}")
@@ -43,4 +47,20 @@ class PostController(private val postService: PostService) {
         @PathVariable postId: Long,
         @AuthenticationPrincipal jwt: Jwt?
     ): PostDetailResponse = postService.getDetail(postId, jwt?.userId())
+
+    @PutMapping("/{postId}")
+    fun editPost(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable postId: Long,
+        @Valid @RequestBody request: PostRequest
+    ): PostDetailResponse = postService.edit(jwt.userId(), postId, request)
+
+    @DeleteMapping("/{postId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun deletePost(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable postId: Long
+    ) {
+        postService.delete(jwt.userId(), postId)
+    }
 }

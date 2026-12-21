@@ -1,7 +1,9 @@
 package com.neup.server.post
 
+import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
@@ -10,10 +12,18 @@ interface PostRepository : JpaRepository<Post, Long> {
 
     fun countByAuthorIdAndCreatedAtAfter(authorId: Long, createdAt: Instant): Long
 
+    @Query("select p from Post p where p.id = :postId and p.deletedAt is null")
+    fun findActiveById(postId: Long): Post?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Post p where p.id = :postId and p.deletedAt is null")
+    fun findActiveByIdForUpdate(postId: Long): Post?
+
     @Query(
         """
         select p from Post p
-        where (:category is null or p.category = :category)
+        where p.deletedAt is null
+          and (:category is null or p.category = :category)
           and (:hook is null or :hook member of p.hooks)
           and (:cursor is null or p.id < :cursor)
         order by p.id desc
@@ -25,6 +35,7 @@ interface PostRepository : JpaRepository<Post, Long> {
         """
         select p from Post p
         where p.author.id = :authorId
+          and p.deletedAt is null
           and (:cursor is null or p.id < :cursor)
         order by p.id desc
         """
@@ -37,14 +48,15 @@ interface PostRepository : JpaRepository<Post, Long> {
         select new com.neup.server.post.PostStats(count(p), coalesce(sum(p.thanksCount), 0))
         from Post p
         where p.author.id = :authorId
+          and p.deletedAt is null
         """
     )
     fun findStatsByAuthorId(authorId: Long): PostStats
 
-    @Query("select p.author.id from Post p where p.id = :postId")
+    @Query("select p.author.id from Post p where p.id = :postId and p.deletedAt is null")
     fun findAuthorIdById(postId: Long): Long?
 
-    @Query("select p.thanksCount from Post p where p.id = :postId")
+    @Query("select p.thanksCount from Post p where p.id = :postId and p.deletedAt is null")
     fun findThanksCountById(postId: Long): Int?
 
     // 읽고 더해 쓰면 동시 요청에 수가 어긋나므로 DB에서 한 번에 더합니다.

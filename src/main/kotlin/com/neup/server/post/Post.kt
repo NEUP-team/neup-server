@@ -24,18 +24,13 @@ class Post(
     @JoinColumn(name = "author_id", nullable = false, updatable = false)
     val author: User,
 
-    @Column(nullable = false)
-    val subjectName: String,
+    subjectName: String,
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    val category: PostCategory,
+    category: PostCategory,
 
-    @Column(nullable = false)
-    val reason: String,
+    reason: String,
 
-    @Column
-    val nextStep: String?,
+    nextStep: String?,
 
     starters: List<PostStarter>,
 
@@ -47,6 +42,23 @@ class Post(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0
+
+    @Column(nullable = false)
+    var subjectName: String = subjectName
+        protected set
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    var category: PostCategory = category
+        protected set
+
+    @Column(nullable = false)
+    var reason: String = reason
+        protected set
+
+    @Column
+    var nextStep: String? = nextStep
+        protected set
 
     @ElementCollection
     @CollectionTable(name = "post_starters", joinColumns = [JoinColumn(name = "post_id")])
@@ -66,4 +78,30 @@ class Post(
     @Column(nullable = false)
     var commentCount: Int = 0
         protected set
+
+    @Column
+    var deletedAt: Instant? = null
+        protected set
+
+    fun edit(
+        subjectName: String,
+        category: PostCategory,
+        reason: String,
+        nextStep: String?,
+        starters: List<PostStarter>,
+        hooks: Set<PostHook>
+    ) {
+        this.subjectName = subjectName
+        this.category = category
+        this.reason = reason
+        this.nextStep = nextStep
+        this.starters.clear()
+        this.starters.addAll(starters)
+        this.hooks.clear()
+        this.hooks.addAll(hooks)
+    }
+
+    fun delete(deletedAt: Instant) {
+        this.deletedAt = deletedAt
+    }
 }

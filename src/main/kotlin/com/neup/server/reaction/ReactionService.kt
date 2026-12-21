@@ -75,7 +75,7 @@ class ReactionService(
         val updated = reactionRepository.markRead(reactionId, recipientId, clock.instant())
         if (updated > 0) return
         // 이미 읽은 것은 그대로 성공으로 두고, 남이 받은 것은 없는 것과 같은 응답으로 있는지조차 알리지 않습니다.
-        if (!reactionRepository.existsByIdAndRecipientIdAndCanceledFalse(reactionId, recipientId)) {
+        if (!reactionRepository.existsByIdAndRecipientIdAndCanceledFalseAndPostDeletedAtIsNull(reactionId, recipientId)) {
             throw ApiException(ErrorCode.REACTION_NOT_FOUND)
         }
     }

@@ -54,6 +54,7 @@ neup:
     max-body-bytes: 65536
   post:
     max-posts-per-hour: 10
+    max-changes-per-minute: 10
   thanks:
     max-changes-per-minute: 10
   bookmark:

@@ -4,12 +4,12 @@ import com.neup.server.bookmark.BookmarkRepository
 import com.neup.server.common.ApiException
 import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
+import com.neup.server.common.ratelimit.RateLimiter
 import com.neup.server.thanks.ThanksId
 import com.neup.server.thanks.ThanksRepository
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.data.domain.Limit
-import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -22,12 +22,13 @@ class PostService(
     private val userRepository: UserRepository,
     private val thanksRepository: ThanksRepository,
     private val bookmarkRepository: BookmarkRepository,
+    private val rateLimiter: RateLimiter,
     private val properties: PostProperties,
     private val clock: Clock
 ) {
 
     @Transactional
-    fun create(userId: Long, request: CreatePostRequest): PostDetailResponse {
+    fun create(userId: Long, request: PostRequest): PostDetailResponse {
         // 같은 사람이 동시에 여러 번 보내도 한도를 넘지 않게 사용자 줄을 잠근 뒤 셉니다.
         val author = userRepository.findByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
         if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
@@ -36,22 +37,46 @@ class PostService(
         if (postRepository.countByAuthorIdAndCreatedAtAfter(userId, since) >= properties.maxPostsPerHour) {
             throw ApiException(ErrorCode.TOO_MANY_REQUESTS)
         }
-        val starters = request.starters.map { starter ->
-            PostStarter(starter.kind, starter.title.trim(), starter.url)
-        }
-        val nextStep = request.nextStep?.trim()?.ifEmpty { null }
         val post = Post(
             author = author,
             subjectName = request.subjectName.trim(),
             category = request.category,
             reason = request.reason.trim(),
-            nextStep = nextStep,
-            starters = starters,
+            nextStep = nextStepOf(request),
+            starters = startersOf(request),
             hooks = request.hooks,
             createdAt = now
         )
         val savedPost = postRepository.save(post)
         return PostDetailResponse.from(savedPost, userId, false, false)
+    }
+
+    @Transactional
+    fun edit(userId: Long, postId: Long, request: PostRequest): PostDetailResponse {
+        checkChangeRateLimit(userId)
+        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        // 같은 글을 동시에 고쳐도 입문 자료·빠지는 포인트 줄이 섞이지 않게 글 줄을 잠근 뒤 바꿉니다.
+        val post = postRepository.findActiveByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        if (post.author.id != userId) throw ApiException(ErrorCode.FORBIDDEN)
+        post.edit(
+            subjectName = request.subjectName.trim(),
+            category = request.category,
+            reason = request.reason.trim(),
+            nextStep = nextStepOf(request),
+            starters = startersOf(request),
+            hooks = request.hooks
+        )
+        return PostDetailResponse.from(post, userId, false, false)
+    }
+
+    // 덕분에 빠졌어요·댓글·담아 두기·새 소식은 지우지 않고 남겨, 실수나 남용으로 지운 글을 되돌리거나 신고를 확인할 수 있게 합니다.
+    @Transactional
+    fun delete(userId: Long, postId: Long) {
+        checkChangeRateLimit(userId)
+        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        val post = postRepository.findActiveByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        if (post.author.id != userId) throw ApiException(ErrorCode.FORBIDDEN)
+        post.delete(clock.instant())
     }
 
     @Transactional(readOnly = true)
@@ -72,10 +97,22 @@ class PostService(
 
     @Transactional(readOnly = true)
     fun getDetail(postId: Long, viewerId: Long?): PostDetailResponse {
-        val post = postRepository.findByIdOrNull(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val post = postRepository.findActiveById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val isThanked = viewerId != null && thanksRepository.existsById(ThanksId(postId, viewerId))
         val isBookmarked = viewerId != null && bookmarkRepository.existsByPostIdAndUserId(postId, viewerId)
         return PostDetailResponse.from(post, viewerId, isThanked, isBookmarked)
+    }
+
+    private fun startersOf(request: PostRequest): List<PostStarter> =
+        request.starters.map { starter -> PostStarter(starter.kind, starter.title.trim(), starter.url) }
+
+    private fun nextStepOf(request: PostRequest): String? = request.nextStep?.trim()?.ifEmpty { null }
+
+    // 고치기·지우기를 반복해 글 목록·새 소식을 흔들지 못하게 사용자 단위로 막습니다.
+    private fun checkChangeRateLimit(userId: Long) {
+        if (!rateLimiter.tryAcquire("POST_CHANGE:$userId", properties.maxChangesPerMinute)) {
+            throw ApiException(ErrorCode.TOO_MANY_REQUESTS)
+        }
     }
 
     // 한 개를 더 읽어 다음 페이지가 있는지 압니다.

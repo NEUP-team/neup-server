@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 
-data class CreatePostRequest(
+data class PostRequest(
     @field:NotBlank
     @field:Size(max = 30)
     @field:Pattern(regexp = TextPatterns.SINGLE_LINE)
@@ -22,7 +22,7 @@ data class CreatePostRequest(
 
     @field:Size(max = 3)
     @field:Valid
-    val starters: List<CreatePostStarterRequest> = emptyList(),
+    val starters: List<PostStarterRequest> = emptyList(),
 
     @field:Size(max = 60)
     @field:Pattern(regexp = TextPatterns.SINGLE_LINE)
@@ -32,7 +32,7 @@ data class CreatePostRequest(
     val hooks: Set<PostHook> = emptySet()
 )
 
-data class CreatePostStarterRequest(
+data class PostStarterRequest(
     val kind: PostStarterKind,
 
     @field:NotBlank

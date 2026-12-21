@@ -80,7 +80,7 @@ class CommentService(
     fun delete(userId: Long, postId: Long, commentId: Long) {
         checkRateLimit(userId)
         if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
-        if (!postRepository.existsById(postId)) throw ApiException(ErrorCode.POST_NOT_FOUND)
+        postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val authorId = commentRepository.findAuthorIdByIdAndPostId(commentId, postId)
             ?: throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
         if (authorId != userId) throw ApiException(ErrorCode.FORBIDDEN)
