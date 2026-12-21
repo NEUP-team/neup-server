@@ -14,6 +14,8 @@ enum class ErrorCode(
     NICKNAME_REQUIRED(HttpStatus.FORBIDDEN, "닉네임을 먼저 정해 주세요."),
     CANNOT_THANK_OWN_POST(HttpStatus.FORBIDDEN, "내 글에는 덕분에 빠졌어요를 보낼 수 없습니다."),
     CANNOT_BOOKMARK_OWN_POST(HttpStatus.FORBIDDEN, "내 글은 담아 둘 수 없습니다."),
+    CANNOT_REPORT_OWN_POST(HttpStatus.FORBIDDEN, "내 글은 신고할 수 없습니다."),
+    CANNOT_REPORT_OWN_COMMENT(HttpStatus.FORBIDDEN, "내 댓글은 신고할 수 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "찾을 수 없는 주소입니다."),
     POST_NOT_FOUND(HttpStatus.NOT_FOUND, "소개 글을 찾을 수 없습니다."),
     COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."),

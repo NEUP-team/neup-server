@@ -21,6 +21,8 @@ interface CommentRepository : JpaRepository<Comment, Long> {
     )
     fun findPage(postId: Long, cursor: Long?, limit: Limit): List<Comment>
 
+    fun findByIdAndPostId(commentId: Long, postId: Long): Comment?
+
     @Query("select c.author.id from Comment c where c.id = :commentId and c.postId = :postId")
     fun findAuthorIdByIdAndPostId(commentId: Long, postId: Long): Long?
 
