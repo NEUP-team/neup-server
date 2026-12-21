@@ -34,6 +34,7 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        default_batch_fetch_size: 100
 
 server:
   port: ${PORT:8081}
@@ -51,6 +52,8 @@ neup:
     external-read-timeout: 5s
   request:
     max-body-bytes: 65536
+  post:
+    max-posts-per-hour: 10
   rate-limit:
     auth-per-minute: 20
     write-per-minute: 30
