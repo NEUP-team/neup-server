@@ -37,6 +37,15 @@ class UserService(
         return UserStatsResponse.from(stats, bookmarkCount)
     }
 
+    // 지우지 않은 소개 글이 있는 사람만 보여 줘, 글을 쓰지 않은 사람의 닉네임과 가입 여부를 번호로 훑어 알아내지 못하게 합니다.
+    @Transactional(readOnly = true)
+    fun getProfile(userId: Long): UserProfileResponse {
+        val user = userRepository.findByIdOrNull(userId) ?: throw ApiException(ErrorCode.USER_NOT_FOUND)
+        val nickname = user.nickname ?: throw ApiException(ErrorCode.USER_NOT_FOUND)
+        if (!postRepository.existsByAuthorIdAndDeletedAtIsNull(user.id)) throw ApiException(ErrorCode.USER_NOT_FOUND)
+        return UserProfileResponse(user.id, nickname)
+    }
+
     @Transactional
     fun changeNickname(userId: Long, nickname: String): UserResponse {
         val user = findUser(userId)

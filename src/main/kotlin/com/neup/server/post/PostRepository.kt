@@ -12,6 +12,8 @@ interface PostRepository : JpaRepository<Post, Long> {
 
     fun countByAuthorIdAndCreatedAtAfter(authorId: Long, createdAt: Instant): Long
 
+    fun existsByAuthorIdAndDeletedAtIsNull(authorId: Long): Boolean
+
     @Query("select p from Post p where p.id = :postId and p.deletedAt is null")
     fun findActiveById(postId: Long): Post?
 
