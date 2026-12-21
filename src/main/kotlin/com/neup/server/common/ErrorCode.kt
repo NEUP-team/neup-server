@@ -20,6 +20,7 @@ enum class ErrorCode(
     POST_NOT_FOUND(HttpStatus.NOT_FOUND, "소개 글을 찾을 수 없습니다."),
     COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."),
     REACTION_NOT_FOUND(HttpStatus.NOT_FOUND, "새 소식을 찾을 수 없습니다."),
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."),
     NICKNAME_DUPLICATED(HttpStatus.CONFLICT, "다른 사람이 쓰고 있는 닉네임입니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
     PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "요청 본문이 너무 큽니다."),
