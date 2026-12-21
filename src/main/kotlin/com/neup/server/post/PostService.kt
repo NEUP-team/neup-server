@@ -55,13 +55,17 @@ class PostService(
     @Transactional(readOnly = true)
     fun getPage(category: PostCategory?, hook: PostHook?, cursor: String?, size: Int): PostListResponse {
         val cursorId = CursorParser.parseId(cursor)
-        // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
-        val fetchSize = size + 1
-        val posts = postRepository.findPage(category, hook, cursorId, Limit.of(fetchSize))
-        val pagePosts = posts.take(size)
-        val nextCursor = if (posts.size > size) pagePosts.last().id.toString() else null
-        val items = pagePosts.map { post -> PostResponse.from(post) }
-        return PostListResponse(items, nextCursor)
+        val posts = postRepository.findPage(category, hook, cursorId, Limit.of(fetchSizeOf(size)))
+        return toListResponse(posts, size)
+    }
+
+    @Transactional(readOnly = true)
+    fun getMyPage(userId: Long, cursor: String?, size: Int): PostListResponse {
+        val cursorId = CursorParser.parseId(cursor)
+        // 토큰은 맞지만 사용자가 없으면(지워진 계정) 내 정보와 같이 로그인부터 다시 하게 합니다.
+        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        val posts = postRepository.findPageByAuthorId(userId, cursorId, Limit.of(fetchSizeOf(size)))
+        return toListResponse(posts, size)
     }
 
     @Transactional(readOnly = true)
@@ -69,6 +73,16 @@ class PostService(
         val post = postRepository.findByIdOrNull(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val isThanked = viewerId != null && thanksRepository.existsById(ThanksId(postId, viewerId))
         return PostDetailResponse.from(post, viewerId, isThanked)
+    }
+
+    // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
+    private fun fetchSizeOf(size: Int): Int = size + 1
+
+    private fun toListResponse(posts: List<Post>, size: Int): PostListResponse {
+        val pagePosts = posts.take(size)
+        val nextCursor = if (posts.size > size) pagePosts.last().id.toString() else null
+        val items = pagePosts.map { post -> PostResponse.from(post) }
+        return PostListResponse(items, nextCursor)
     }
 
     companion object {

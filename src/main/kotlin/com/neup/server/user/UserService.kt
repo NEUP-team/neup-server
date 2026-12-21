@@ -2,6 +2,7 @@ package com.neup.server.user
 
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
+import com.neup.server.post.PostRepository
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
@@ -11,6 +12,7 @@ import java.time.Clock
 @Service
 class UserService(
     private val userRepository: UserRepository,
+    private val postRepository: PostRepository,
     private val clock: Clock
 ) {
 
@@ -24,6 +26,13 @@ class UserService(
 
     @Transactional(readOnly = true)
     fun getMe(userId: Long): UserResponse = UserResponse.from(findUser(userId))
+
+    @Transactional(readOnly = true)
+    fun getStats(userId: Long): UserStatsResponse {
+        val user = findUser(userId)
+        val stats = postRepository.findStatsByAuthorId(user.id)
+        return UserStatsResponse.from(stats)
+    }
 
     @Transactional
     fun changeNickname(userId: Long, nickname: String): UserResponse {
