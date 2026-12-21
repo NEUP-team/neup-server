@@ -13,12 +13,13 @@ data class PostDetailResponse(
     val nextStep: String?,
     val thanksCount: Int,
     val isThanked: Boolean,
+    val isBookmarked: Boolean,
     val isMine: Boolean,
     val commentCount: Int,
     val createdAt: Instant
 ) {
     companion object {
-        fun from(post: Post, viewerId: Long?, isThanked: Boolean): PostDetailResponse {
+        fun from(post: Post, viewerId: Long?, isThanked: Boolean, isBookmarked: Boolean): PostDetailResponse {
             val starters = post.starters.mapIndexed { index, starter ->
                 val order = index + 1
                 PostStarterResponse.from(order, starter)
@@ -34,6 +35,7 @@ data class PostDetailResponse(
                 nextStep = post.nextStep,
                 thanksCount = post.thanksCount,
                 isThanked = isThanked,
+                isBookmarked = isBookmarked,
                 isMine = post.author.id == viewerId,
                 commentCount = post.commentCount,
                 createdAt = post.createdAt

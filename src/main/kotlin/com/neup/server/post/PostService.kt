@@ -1,5 +1,6 @@
 package com.neup.server.post
 
+import com.neup.server.bookmark.BookmarkRepository
 import com.neup.server.common.ApiException
 import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
@@ -20,6 +21,7 @@ class PostService(
     private val postRepository: PostRepository,
     private val userRepository: UserRepository,
     private val thanksRepository: ThanksRepository,
+    private val bookmarkRepository: BookmarkRepository,
     private val properties: PostProperties,
     private val clock: Clock
 ) {
@@ -49,7 +51,7 @@ class PostService(
             createdAt = now
         )
         val savedPost = postRepository.save(post)
-        return PostDetailResponse.from(savedPost, userId, false)
+        return PostDetailResponse.from(savedPost, userId, false, false)
     }
 
     @Transactional(readOnly = true)
@@ -72,7 +74,8 @@ class PostService(
     fun getDetail(postId: Long, viewerId: Long?): PostDetailResponse {
         val post = postRepository.findByIdOrNull(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val isThanked = viewerId != null && thanksRepository.existsById(ThanksId(postId, viewerId))
-        return PostDetailResponse.from(post, viewerId, isThanked)
+        val isBookmarked = viewerId != null && bookmarkRepository.existsByPostIdAndUserId(postId, viewerId)
+        return PostDetailResponse.from(post, viewerId, isThanked, isBookmarked)
     }
 
     // 한 개를 더 읽어 다음 페이지가 있는지 압니다.

@@ -11,6 +11,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 
@@ -40,6 +41,7 @@ class GetPostDetailTest(
             jsonPath("$.hooks[0]") { value("HANDMADE_JOY") }
             jsonPath("$.nextStep") { value("동네 뜨개 모임에 가 보기") }
             jsonPath("$.isThanked") { value(false) }
+            jsonPath("$.isBookmarked") { value(false) }
             jsonPath("$.isMine") { value(false) }
             jsonPath("$.createdAt") { value(org.hamcrest.Matchers.endsWith("Z")) }
         }
@@ -76,6 +78,36 @@ class GetPostDetailTest(
         }
         mockMvc.get("/api/v1/posts/$postId").andExpect {
             jsonPath("$.isThanked") { value(false) }
+        }
+    }
+
+    @Test
+    fun `담아 둔 사람이 보면 isBookmarked는 true, 다른 사람과 비로그인은 false다`() {
+        val postId = createPostId(users.newAuthorId())
+        val readerId = users.newAuthorId()
+        mockMvc.post("/api/v1/posts/$postId/bookmarks") { users.bearer(this, readerId) }.andExpect { status { isOk() } }
+
+        mockMvc.get("/api/v1/posts/$postId") { users.bearer(this, readerId) }.andExpect {
+            status { isOk() }
+            jsonPath("$.isBookmarked") { value(true) }
+        }
+        mockMvc.get("/api/v1/posts/$postId") { users.bearer(this, users.newAuthorId()) }.andExpect {
+            jsonPath("$.isBookmarked") { value(false) }
+        }
+        mockMvc.get("/api/v1/posts/$postId").andExpect {
+            jsonPath("$.isBookmarked") { value(false) }
+        }
+    }
+
+    @Test
+    fun `담은 것을 풀면 isBookmarked가 false로 돌아온다`() {
+        val postId = createPostId(users.newAuthorId())
+        val readerId = users.newAuthorId()
+        mockMvc.post("/api/v1/posts/$postId/bookmarks") { users.bearer(this, readerId) }.andExpect { status { isOk() } }
+        mockMvc.delete("/api/v1/posts/$postId/bookmarks") { users.bearer(this, readerId) }.andExpect { status { isOk() } }
+
+        mockMvc.get("/api/v1/posts/$postId") { users.bearer(this, readerId) }.andExpect {
+            jsonPath("$.isBookmarked") { value(false) }
         }
     }
 
