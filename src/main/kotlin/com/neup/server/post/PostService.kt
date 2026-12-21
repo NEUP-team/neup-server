@@ -2,6 +2,8 @@ package com.neup.server.post
 
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
+import com.neup.server.thanks.ThanksId
+import com.neup.server.thanks.ThanksRepository
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.data.domain.Limit
@@ -16,6 +18,7 @@ import java.time.Duration
 class PostService(
     private val postRepository: PostRepository,
     private val userRepository: UserRepository,
+    private val thanksRepository: ThanksRepository,
     private val properties: PostProperties,
     private val clock: Clock
 ) {
@@ -45,7 +48,7 @@ class PostService(
             createdAt = now
         )
         val savedPost = postRepository.save(post)
-        return PostDetailResponse.from(savedPost, userId)
+        return PostDetailResponse.from(savedPost, userId, false)
     }
 
     @Transactional(readOnly = true)
@@ -63,7 +66,8 @@ class PostService(
     @Transactional(readOnly = true)
     fun getDetail(postId: Long, viewerId: Long?): PostDetailResponse {
         val post = postRepository.findByIdOrNull(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
-        return PostDetailResponse.from(post, viewerId)
+        val isThanked = viewerId != null && thanksRepository.existsById(ThanksId(postId, viewerId))
+        return PostDetailResponse.from(post, viewerId, isThanked)
     }
 
     private fun parseCursor(cursor: String?): Long? {

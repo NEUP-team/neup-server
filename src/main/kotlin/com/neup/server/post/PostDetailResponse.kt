@@ -17,7 +17,7 @@ data class PostDetailResponse(
     val createdAt: Instant
 ) {
     companion object {
-        fun from(post: Post, viewerId: Long?): PostDetailResponse {
+        fun from(post: Post, viewerId: Long?, isThanked: Boolean): PostDetailResponse {
             val starters = post.starters.mapIndexed { index, starter ->
                 val order = index + 1
                 PostStarterResponse.from(order, starter)
@@ -32,7 +32,7 @@ data class PostDetailResponse(
                 starters = starters,
                 nextStep = post.nextStep,
                 thanksCount = post.thanksCount,
-                isThanked = false,
+                isThanked = isThanked,
                 isMine = post.author.id == viewerId,
                 createdAt = post.createdAt
             )
