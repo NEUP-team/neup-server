@@ -19,6 +19,8 @@ server:
   forward-headers-strategy: native
 
 neup:
+  request:
+    max-body-bytes: 65536
   rate-limit:
     auth-per-minute: 20
     write-per-minute: 30
