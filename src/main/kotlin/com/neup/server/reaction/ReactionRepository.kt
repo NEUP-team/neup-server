@@ -40,6 +40,7 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
         left join fetch r.comment
         where r.recipientId = :recipientId
           and r.canceled = false
+          and r.post.deletedAt is null
           and (:cursor is null or r.id < :cursor)
         order by r.id desc
         """
@@ -50,10 +51,12 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
     @Query(
         value = """
         select count(*) from (
-            select 1 from reactions
-            where recipient_id = :recipientId
-              and id > :lastSeenId
-              and canceled = false
+            select 1 from reactions r
+            join posts p on p.id = r.post_id
+            where r.recipient_id = :recipientId
+              and r.id > :lastSeenId
+              and r.canceled = false
+              and p.deleted_at is null
             limit :maxCount
         ) unseen
         """,
@@ -72,9 +75,10 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
           and r.recipientId = :recipientId
           and r.canceled = false
           and r.readAt is null
+          and r.post.id in (select p.id from Post p where p.deletedAt is null)
         """
     )
     fun markRead(reactionId: Long, recipientId: Long, readAt: Instant): Int
 
-    fun existsByIdAndRecipientIdAndCanceledFalse(id: Long, recipientId: Long): Boolean
+    fun existsByIdAndRecipientIdAndCanceledFalseAndPostDeletedAtIsNull(id: Long, recipientId: Long): Boolean
 }

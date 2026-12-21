@@ -79,6 +79,10 @@ class Post(
     var commentCount: Int = 0
         protected set
 
+    @Column
+    var deletedAt: Instant? = null
+        protected set
+
     fun edit(
         subjectName: String,
         category: PostCategory,
@@ -95,5 +99,9 @@ class Post(
         this.starters.addAll(starters)
         this.hooks.clear()
         this.hooks.addAll(hooks)
+    }
+
+    fun delete(deletedAt: Instant) {
+        this.deletedAt = deletedAt
     }
 }

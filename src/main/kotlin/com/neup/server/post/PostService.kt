@@ -10,7 +10,6 @@ import com.neup.server.thanks.ThanksRepository
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.data.domain.Limit
-import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -57,7 +56,7 @@ class PostService(
         checkChangeRateLimit(userId)
         if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
         // 같은 글을 동시에 고쳐도 입문 자료·빠지는 포인트 줄이 섞이지 않게 글 줄을 잠근 뒤 바꿉니다.
-        val post = postRepository.findByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val post = postRepository.findActiveByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         if (post.author.id != userId) throw ApiException(ErrorCode.FORBIDDEN)
         post.edit(
             subjectName = request.subjectName.trim(),
@@ -68,6 +67,16 @@ class PostService(
             hooks = request.hooks
         )
         return PostDetailResponse.from(post, userId, false, false)
+    }
+
+    // 덕분에 빠졌어요·댓글·담아 두기·새 소식은 지우지 않고 남겨, 실수나 남용으로 지운 글을 되돌리거나 신고를 확인할 수 있게 합니다.
+    @Transactional
+    fun delete(userId: Long, postId: Long) {
+        checkChangeRateLimit(userId)
+        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        val post = postRepository.findActiveByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        if (post.author.id != userId) throw ApiException(ErrorCode.FORBIDDEN)
+        post.delete(clock.instant())
     }
 
     @Transactional(readOnly = true)
@@ -88,7 +97,7 @@ class PostService(
 
     @Transactional(readOnly = true)
     fun getDetail(postId: Long, viewerId: Long?): PostDetailResponse {
-        val post = postRepository.findByIdOrNull(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val post = postRepository.findActiveById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val isThanked = viewerId != null && thanksRepository.existsById(ThanksId(postId, viewerId))
         val isBookmarked = viewerId != null && bookmarkRepository.existsByPostIdAndUserId(postId, viewerId)
         return PostDetailResponse.from(post, viewerId, isThanked, isBookmarked)
