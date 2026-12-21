@@ -54,6 +54,8 @@ neup:
     max-body-bytes: 65536
   post:
     max-posts-per-hour: 10
+  thanks:
+    max-changes-per-minute: 10
   rate-limit:
     auth-per-minute: 20
     write-per-minute: 30
