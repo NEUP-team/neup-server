@@ -23,7 +23,7 @@ class PostController(private val postService: PostService) {
     @PostMapping
     fun createPost(
         @AuthenticationPrincipal jwt: Jwt,
-        @Valid @RequestBody request: CreatePostRequest
+        @Valid @RequestBody request: PostRequest
     ): ResponseEntity<PostDetailResponse> {
         val post = postService.create(jwt.userId(), request)
         val location = URI.create("/api/v1/posts/${post.id}")

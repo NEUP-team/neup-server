@@ -27,7 +27,7 @@ class PostService(
 ) {
 
     @Transactional
-    fun create(userId: Long, request: CreatePostRequest): PostDetailResponse {
+    fun create(userId: Long, request: PostRequest): PostDetailResponse {
         // 같은 사람이 동시에 여러 번 보내도 한도를 넘지 않게 사용자 줄을 잠근 뒤 셉니다.
         val author = userRepository.findByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
         if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
