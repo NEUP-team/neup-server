@@ -45,4 +45,22 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
         """
     )
     fun findPage(recipientId: Long, cursor: Long?, limit: Limit): List<Reaction>
+
+    // 안 본 것이 아무리 많아도 상한까지만 세어, 점 하나를 찍으려고 전체를 세지 않게 합니다.
+    @Query(
+        value = """
+        select count(*) from (
+            select 1 from reactions
+            where recipient_id = :recipientId
+              and id > :lastSeenId
+              and canceled = false
+            limit :maxCount
+        ) unseen
+        """,
+        nativeQuery = true
+    )
+    fun countUnseen(recipientId: Long, lastSeenId: Long, maxCount: Int): Int
+
+    @Query("select max(r.id) from Reaction r where r.recipientId = :recipientId")
+    fun findMaxIdByRecipientId(recipientId: Long): Long?
 }

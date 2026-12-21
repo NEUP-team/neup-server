@@ -1,8 +1,11 @@
 package com.neup.server.reaction
 
 import com.neup.server.comment.Comment
+import com.neup.server.common.ApiException
 import com.neup.server.common.CursorParser
+import com.neup.server.common.ErrorCode
 import com.neup.server.post.PostRepository
+import com.neup.server.user.UserRepository
 import org.springframework.data.domain.Limit
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -12,6 +15,7 @@ import java.time.Clock
 class ReactionService(
     private val reactionRepository: ReactionRepository,
     private val postRepository: PostRepository,
+    private val userRepository: UserRepository,
     private val clock: Clock
 ) {
 
@@ -49,5 +53,24 @@ class ReactionService(
         val nextCursor = if (reactions.size > size) pageReactions.last().id.toString() else null
         val items = pageReactions.map { reaction -> ReactionResponse.from(reaction) }
         return ReactionListResponse(items, nextCursor)
+    }
+
+    @Transactional(readOnly = true)
+    fun getUnseenCount(recipientId: Long): UnseenReactionCountResponse {
+        val lastSeenId = userRepository.findLastSeenReactionIdById(recipientId)
+            ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+        val count = reactionRepository.countUnseen(recipientId, lastSeenId, MAX_UNSEEN_COUNT)
+        return UnseenReactionCountResponse(count)
+    }
+
+    @Transactional
+    fun markSeen(recipientId: Long) {
+        if (!userRepository.existsById(recipientId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        val lastReactionId = reactionRepository.findMaxIdByRecipientId(recipientId) ?: return
+        userRepository.raiseLastSeenReactionId(recipientId, lastReactionId)
+    }
+
+    companion object {
+        private const val MAX_UNSEEN_COUNT = 99
     }
 }
