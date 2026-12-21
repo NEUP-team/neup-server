@@ -1,6 +1,7 @@
 package com.neup.server.post
 
 import com.neup.server.common.ApiException
+import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
 import com.neup.server.thanks.ThanksId
 import com.neup.server.thanks.ThanksRepository
@@ -53,7 +54,7 @@ class PostService(
 
     @Transactional(readOnly = true)
     fun getPage(category: PostCategory?, hook: PostHook?, cursor: String?, size: Int): PostListResponse {
-        val cursorId = parseCursor(cursor)
+        val cursorId = CursorParser.parseId(cursor)
         // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
         val fetchSize = size + 1
         val posts = postRepository.findPage(category, hook, cursorId, Limit.of(fetchSize))
@@ -68,13 +69,6 @@ class PostService(
         val post = postRepository.findByIdOrNull(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val isThanked = viewerId != null && thanksRepository.existsById(ThanksId(postId, viewerId))
         return PostDetailResponse.from(post, viewerId, isThanked)
-    }
-
-    private fun parseCursor(cursor: String?): Long? {
-        if (cursor == null) return null
-        val cursorId = cursor.toLongOrNull() ?: throw ApiException(ErrorCode.INVALID_REQUEST)
-        if (cursorId <= 0) throw ApiException(ErrorCode.INVALID_REQUEST)
-        return cursorId
     }
 
     companion object {

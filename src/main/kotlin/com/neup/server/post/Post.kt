@@ -62,4 +62,8 @@ class Post(
     @Column(nullable = false)
     var thanksCount: Int = 0
         protected set
+
+    @Column(nullable = false)
+    var commentCount: Int = 0
+        protected set
 }

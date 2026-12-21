@@ -19,6 +19,9 @@ interface ThanksRepository : JpaRepository<Thanks, ThanksId> {
     )
     fun insertIfAbsent(postId: Long, userId: Long, createdAt: Instant): Int
 
+    @Query("select t.id.userId from Thanks t where t.id.postId = :postId and t.id.userId in :userIds")
+    fun findUserIdsByPostIdAndUserIdIn(postId: Long, userIds: Collection<Long>): List<Long>
+
     @Modifying
     @Query("delete from Thanks t where t.id.postId = :postId and t.id.userId = :userId")
     fun deleteByPostIdAndUserId(postId: Long, userId: Long): Int
