@@ -3,6 +3,8 @@ package com.neup.server.user
 import com.neup.server.bookmark.BookmarkRepository
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
+import com.neup.server.post.PostHook
+import com.neup.server.post.PostHookCount
 import com.neup.server.post.PostRepository
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
@@ -34,7 +36,7 @@ class UserService(
         val user = findUser(userId)
         val stats = postRepository.findStatsByAuthorId(user.id)
         val bookmarkCount = bookmarkRepository.countByUserId(user.id)
-        return UserStatsResponse.from(stats, bookmarkCount)
+        return UserStatsResponse.from(stats, bookmarkCount, findTopHooks(user.id))
     }
 
     // 지우지 않은 소개 글이 있는 사람만 보여 줘, 글을 쓰지 않은 사람의 닉네임과 가입 여부를 번호로 훑어 알아내지 못하게 합니다.
@@ -43,7 +45,7 @@ class UserService(
         val user = userRepository.findByIdOrNull(userId) ?: throw ApiException(ErrorCode.USER_NOT_FOUND)
         val nickname = user.nickname ?: throw ApiException(ErrorCode.USER_NOT_FOUND)
         if (!postRepository.existsByAuthorIdAndDeletedAtIsNull(user.id)) throw ApiException(ErrorCode.USER_NOT_FOUND)
-        return UserProfileResponse(user.id, nickname)
+        return UserProfileResponse(user.id, nickname, findTopHooks(user.id))
     }
 
     @Transactional
@@ -62,7 +64,20 @@ class UserService(
         return UserResponse.from(user)
     }
 
+    private fun findTopHooks(userId: Long): List<PostHook> =
+        postRepository.findHookCountsByAuthorId(userId)
+            .sortedWith(TOP_HOOK_ORDER)
+            .take(MAX_TOP_HOOKS)
+            .map { it.hook }
+
     // 토큰은 맞지만 사용자가 없으면(지워진 계정) 로그인부터 다시 하게 합니다.
     private fun findUser(userId: Long): User =
         userRepository.findByIdOrNull(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+
+    companion object {
+        private const val MAX_TOP_HOOKS = 3
+        private val TOP_HOOK_ORDER = compareByDescending<PostHookCount> { it.postCount }
+            .thenByDescending { it.latestPostId }
+            .thenBy { it.hook }
+    }
 }
