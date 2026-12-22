@@ -36,8 +36,8 @@ class GetPostDetailTest(
             jsonPath("$.author.id") { value(authorId) }
             jsonPath("$.author.nickname") { isString() }
             jsonPath("$.subjectName") { value("뜨개질") }
-            jsonPath("$.starters.length()") { value(2) }
-            jsonPath("$.starters[0].title") { value("첫 목도리 뜨기") }
+            jsonPath("$.guides.length()") { value(2) }
+            jsonPath("$.guides[0].title") { value("첫 목도리 뜨기") }
             jsonPath("$.hooks[0]") { value("HANDMADE_JOY") }
             jsonPath("$.nextStep") { value("동네 뜨개 모임에 가 보기") }
             jsonPath("$.isThanked") { value(false) }

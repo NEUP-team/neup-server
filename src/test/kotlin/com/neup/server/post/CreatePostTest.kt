@@ -2,8 +2,8 @@ package com.neup.server.post
 
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
+import com.neup.server.post.PostTestUsers.Companion.guide
 import com.neup.server.post.PostTestUsers.Companion.postBody
-import com.neup.server.post.PostTestUsers.Companion.starter
 import com.neup.server.user.UserService
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -41,10 +41,10 @@ class CreatePostTest(
             jsonPath("$.reason") { value("실 한 타래가 목도리가 되는 걸 보면\n멈출 수가 없어요.") }
             jsonPath("$.hooks[0]") { value("HANDMADE_JOY") }
             jsonPath("$.hooks[1]") { value("COMFORT") }
-            jsonPath("$.starters[0].order") { value(1) }
-            jsonPath("$.starters[0].kind") { value("VIDEO") }
-            jsonPath("$.starters[1].order") { value(2) }
-            jsonPath("$.starters[1].url") { value("http://example.com/yarn") }
+            jsonPath("$.guides[0].order") { value(1) }
+            jsonPath("$.guides[0].kind") { value("VIDEO") }
+            jsonPath("$.guides[1].order") { value(2) }
+            jsonPath("$.guides[1].url") { value("http://example.com/yarn") }
             jsonPath("$.nextStep") { value("동네 뜨개 모임에 가 보기") }
             jsonPath("$.thanksCount") { value(0) }
             jsonPath("$.isThanked") { value(false) }
@@ -60,7 +60,7 @@ class CreatePostTest(
 
         users.createPost(users.newAuthorId(), body).andExpect {
             status { isCreated() }
-            jsonPath("$.starters.length()") { value(0) }
+            jsonPath("$.guides.length()") { value(0) }
             jsonPath("$.hooks.length()") { value(0) }
             jsonPath("$.nextStep") { value(null) }
         }
@@ -116,19 +116,19 @@ class CreatePostTest(
             postBody(reason = ""),
             postBody(reason = "가".repeat(201)),
             postBody(reason = "이유\\u0000"),
-            postBody(starters = "[${starter()},${starter()},${starter()},${starter()}]"),
-            postBody(starters = "[null]"),
-            postBody(starters = "[${starter(kind = "AUDIO")}]"),
-            postBody(starters = "[${starter(title = "")}]"),
-            postBody(starters = "[${starter(title = "가".repeat(41))}]"),
-            postBody(starters = "[${starter(url = "")}]"),
-            postBody(starters = "[${starter(url = "javascript:alert(1)")}]"),
-            postBody(starters = "[${starter(url = "example.com")}]"),
-            postBody(starters = "[${starter(url = "ftp://example.com")}]"),
-            postBody(starters = "[${starter(url = "https://google.com@evil.example")}]"),
-            postBody(starters = "[${starter(url = "https://exa mple.com")}]"),
-            postBody(starters = "[${starter(url = "https://" + "a".repeat(1993))}]"),
-            postBody(starters = "null"),
+            postBody(guides = "[${guide()},${guide()},${guide()},${guide()}]"),
+            postBody(guides = "[null]"),
+            postBody(guides = "[${guide(kind = "AUDIO")}]"),
+            postBody(guides = "[${guide(title = "")}]"),
+            postBody(guides = "[${guide(title = "가".repeat(41))}]"),
+            postBody(guides = "[${guide(url = "")}]"),
+            postBody(guides = "[${guide(url = "javascript:alert(1)")}]"),
+            postBody(guides = "[${guide(url = "example.com")}]"),
+            postBody(guides = "[${guide(url = "ftp://example.com")}]"),
+            postBody(guides = "[${guide(url = "https://google.com@evil.example")}]"),
+            postBody(guides = "[${guide(url = "https://exa mple.com")}]"),
+            postBody(guides = "[${guide(url = "https://" + "a".repeat(1993))}]"),
+            postBody(guides = "null"),
             postBody(nextStep = "\"${"가".repeat(61)}\""),
             postBody(hooks = "[\"GROWTH_STORY\",\"COMFORT\",\"CUTENESS\",\"WORLDVIEW\"]"),
             postBody(hooks = "[\"LOVE\"]"),
@@ -152,7 +152,7 @@ class CreatePostTest(
         val body = postBody(
             subjectName = "가".repeat(30),
             reason = "가".repeat(200),
-            starters = "[${starter(title = "가".repeat(40), url = "https://" + "a".repeat(1992))}]",
+            guides = "[${guide(title = "가".repeat(40), url = "https://" + "a".repeat(1992))}]",
             nextStep = "\"${"가".repeat(60)}\"",
             hooks = "[\"GROWTH_STORY\",\"COMFORT\",\"COMFORT\",\"CUTENESS\"]"
         )

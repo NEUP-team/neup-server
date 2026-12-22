@@ -43,7 +43,7 @@ class PostService(
             category = request.category,
             reason = request.reason.trim(),
             nextStep = nextStepOf(request),
-            starters = startersOf(request),
+            guides = guidesOf(request),
             hooks = request.hooks,
             createdAt = now
         )
@@ -63,7 +63,7 @@ class PostService(
             category = request.category,
             reason = request.reason.trim(),
             nextStep = nextStepOf(request),
-            starters = startersOf(request),
+            guides = guidesOf(request),
             hooks = request.hooks
         )
         return PostDetailResponse.from(post, userId, false, false)
@@ -112,8 +112,8 @@ class PostService(
         return PostDetailResponse.from(post, viewerId, isThanked, isBookmarked)
     }
 
-    private fun startersOf(request: PostRequest): List<PostStarter> =
-        request.starters.map { starter -> PostStarter(starter.kind, starter.title.trim(), starter.url) }
+    private fun guidesOf(request: PostRequest): List<PostGuide> =
+        request.guides.map { guide -> PostGuide(guide.kind, guide.title.trim(), guide.url) }
 
     private fun nextStepOf(request: PostRequest): String? = request.nextStep?.trim()?.ifEmpty { null }
 

@@ -6,10 +6,10 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 
 @Embeddable
-class PostStarter(
+class PostGuide(
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    val kind: PostStarterKind,
+    val kind: PostGuideKind,
 
     @Column(nullable = false)
     val title: String,

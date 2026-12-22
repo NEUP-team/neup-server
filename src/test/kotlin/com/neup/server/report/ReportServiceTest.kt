@@ -125,7 +125,7 @@ class ReportServiceTest(
             category = PostCategory.HOBBY,
             reason = "빠진 이유",
             nextStep = null,
-            starters = emptyList(),
+            guides = emptyList(),
             hooks = emptySet(),
             createdAt = Instant.now()
         )

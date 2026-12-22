@@ -64,7 +64,7 @@ class GetMyPostsTest(
             jsonPath("$.items[0].category") { value("HOBBY") }
             jsonPath("$.items[0].thanksCount") { value(0) }
             jsonPath("$.items[0].createdAt") { exists() }
-            jsonPath("$.items[0].starters") { doesNotExist() }
+            jsonPath("$.items[0].guides") { doesNotExist() }
             jsonPath("$.nextCursor") { value(null) }
         }
     }
@@ -93,7 +93,7 @@ class GetMyPostsTest(
                 category = PostCategory.HOBBY,
                 reason = "빠진 이유",
                 nextStep = null,
-                starters = emptyList(),
+                guides = emptyList(),
                 hooks = emptySet(),
                 createdAt = clock.instant()
             )
