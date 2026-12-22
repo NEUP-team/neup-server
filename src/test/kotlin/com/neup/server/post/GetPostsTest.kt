@@ -52,7 +52,7 @@ class GetPostsTest(
             jsonPath("$.items[0].hooks[0]") { value("HANDMADE_JOY") }
             jsonPath("$.items[0].thanksCount") { value(0) }
             jsonPath("$.items[0].createdAt") { exists() }
-            jsonPath("$.items[0].starters") { doesNotExist() }
+            jsonPath("$.items[0].guides") { doesNotExist() }
             jsonPath("$.items[0].isMine") { doesNotExist() }
         }
     }

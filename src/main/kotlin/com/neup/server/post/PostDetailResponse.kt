@@ -9,7 +9,7 @@ data class PostDetailResponse(
     val category: PostCategory,
     val reason: String,
     val hooks: List<PostHook>,
-    val starters: List<PostStarterResponse>,
+    val guides: List<PostGuideResponse>,
     val nextStep: String?,
     val thanksCount: Int,
     val isThanked: Boolean,
@@ -20,9 +20,9 @@ data class PostDetailResponse(
 ) {
     companion object {
         fun from(post: Post, viewerId: Long?, isThanked: Boolean, isBookmarked: Boolean): PostDetailResponse {
-            val starters = post.starters.mapIndexed { index, starter ->
+            val guides = post.guides.mapIndexed { index, guide ->
                 val order = index + 1
-                PostStarterResponse.from(order, starter)
+                PostGuideResponse.from(order, guide)
             }
             return PostDetailResponse(
                 id = post.id,
@@ -31,7 +31,7 @@ data class PostDetailResponse(
                 category = post.category,
                 reason = post.reason,
                 hooks = post.hooks.sorted(),
-                starters = starters,
+                guides = guides,
                 nextStep = post.nextStep,
                 thanksCount = post.thanksCount,
                 isThanked = isThanked,
@@ -44,14 +44,14 @@ data class PostDetailResponse(
     }
 }
 
-data class PostStarterResponse(
+data class PostGuideResponse(
     val order: Int,
-    val kind: PostStarterKind,
+    val kind: PostGuideKind,
     val title: String,
     val url: String
 ) {
     companion object {
-        fun from(order: Int, starter: PostStarter): PostStarterResponse =
-            PostStarterResponse(order, starter.kind, starter.title, starter.url)
+        fun from(order: Int, guide: PostGuide): PostGuideResponse =
+            PostGuideResponse(order, guide.kind, guide.title, guide.url)
     }
 }

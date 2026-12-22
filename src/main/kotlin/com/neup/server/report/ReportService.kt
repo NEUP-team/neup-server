@@ -98,7 +98,7 @@ class ReportService(
 
     // 신고 뒤에 글을 고치거나 지워도 운영에서 신고한 순간의 내용을 볼 수 있게 남깁니다.
     private fun postSnapshot(post: Post): String {
-        val starters = post.starters.joinToString("\n") { starter -> "- ${starter.kind} ${starter.title} ${starter.url}" }
+        val guides = post.guides.joinToString("\n") { guide -> "- ${guide.kind} ${guide.title} ${guide.url}" }
         val hooks = post.hooks.sorted().joinToString(", ")
         return listOf(
             "대상: ${post.subjectName}",
@@ -107,7 +107,7 @@ class ReportService(
             "다음 한 걸음: ${post.nextStep ?: ""}",
             "빠지는 포인트: $hooks",
             "입문 자료:",
-            starters
+            guides
         ).joinToString("\n")
     }
 

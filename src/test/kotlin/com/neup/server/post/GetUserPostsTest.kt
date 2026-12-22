@@ -57,7 +57,7 @@ class GetUserPostsTest(
             jsonPath("$.items[0].author.id") { value(authorId) }
             jsonPath("$.items[0].subjectName") { value("뜨개질") }
             jsonPath("$.items[0].thanksCount") { value(0) }
-            jsonPath("$.items[0].starters") { doesNotExist() }
+            jsonPath("$.items[0].guides") { doesNotExist() }
             jsonPath("$.items[0].isMine") { doesNotExist() }
             jsonPath("$.nextCursor") { value(null) }
         }

@@ -22,7 +22,7 @@ data class PostRequest(
 
     @field:Size(max = 3)
     @field:Valid
-    val starters: List<PostStarterRequest> = emptyList(),
+    val guides: List<PostGuideRequest> = emptyList(),
 
     @field:Size(max = 60)
     @field:Pattern(regexp = TextPatterns.SINGLE_LINE)
@@ -32,8 +32,8 @@ data class PostRequest(
     val hooks: Set<PostHook> = emptySet()
 )
 
-data class PostStarterRequest(
-    val kind: PostStarterKind,
+data class PostGuideRequest(
+    val kind: PostGuideKind,
 
     @field:NotBlank
     @field:Size(max = 40)

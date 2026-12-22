@@ -43,7 +43,7 @@ class PostTestUsers(
               "subjectName": "  뜨개질  ",
               "category": "HOBBY",
               "reason": "실 한 타래가 목도리가 되는 걸 보면\n멈출 수가 없어요.",
-              "starters": [
+              "guides": [
                 { "kind": "VIDEO", "title": "첫 목도리 뜨기", "url": "https://www.youtube.com/watch?v=abc" },
                 { "kind": "LINK", "title": "실 고르는 법", "url": "http://example.com/yarn" }
               ],
@@ -56,13 +56,13 @@ class PostTestUsers(
             subjectName: String = "뜨개질",
             category: String = "\"HOBBY\"",
             reason: String = "빠진 이유",
-            starters: String = "[]",
+            guides: String = "[]",
             nextStep: String = "null",
             hooks: String = "[]"
         ): String =
-            """{"subjectName":"$subjectName","category":$category,"reason":"$reason","starters":$starters,"nextStep":$nextStep,"hooks":$hooks}"""
+            """{"subjectName":"$subjectName","category":$category,"reason":"$reason","guides":$guides,"nextStep":$nextStep,"hooks":$hooks}"""
 
-        fun starter(kind: String = "LINK", title: String = "제목", url: String = "https://example.com"): String =
+        fun guide(kind: String = "LINK", title: String = "제목", url: String = "https://example.com"): String =
             """{"kind":"$kind","title":"$title","url":"$url"}"""
     }
 }

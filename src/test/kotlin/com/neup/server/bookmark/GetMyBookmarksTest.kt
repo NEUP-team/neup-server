@@ -91,7 +91,7 @@ class GetMyBookmarksTest(
             jsonPath("$.items[0].author.nickname") { isString() }
             jsonPath("$.items[0].subjectName") { value("뜨개질") }
             jsonPath("$.items[0].category") { value("HOBBY") }
-            jsonPath("$.items[0].starters") { doesNotExist() }
+            jsonPath("$.items[0].guides") { doesNotExist() }
             jsonPath("$.nextCursor") { value(null) }
         }
     }
@@ -129,7 +129,7 @@ class GetMyBookmarksTest(
                 category = PostCategory.HOBBY,
                 reason = "빠진 이유",
                 nextStep = null,
-                starters = emptyList(),
+                guides = emptyList(),
                 hooks = emptySet(),
                 createdAt = clock.instant()
             )

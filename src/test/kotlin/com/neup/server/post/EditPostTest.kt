@@ -3,8 +3,8 @@ package com.neup.server.post
 import com.jayway.jsonpath.JsonPath
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
+import com.neup.server.post.PostTestUsers.Companion.guide
 import com.neup.server.post.PostTestUsers.Companion.postBody
-import com.neup.server.post.PostTestUsers.Companion.starter
 import com.neup.server.user.UserService
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -39,7 +39,7 @@ class EditPostTest(
             subjectName = "  코바늘  ",
             category = "\"GOODS\"",
             reason = "  고친 이유\\n둘째 줄  ",
-            starters = "[${starter(kind = "PHOTO", title = " 새 자료 ", url = "https://example.com/new")}]",
+            guides = "[${guide(kind = "PHOTO", title = " 새 자료 ", url = "https://example.com/new")}]",
             nextStep = "\"  공방 가 보기  \"",
             hooks = "[\"CUTENESS\"]"
         )
@@ -51,10 +51,10 @@ class EditPostTest(
             jsonPath("$.subjectName") { value("코바늘") }
             jsonPath("$.category") { value("GOODS") }
             jsonPath("$.reason") { value("고친 이유\n둘째 줄") }
-            jsonPath("$.starters.length()") { value(1) }
-            jsonPath("$.starters[0].order") { value(1) }
-            jsonPath("$.starters[0].kind") { value("PHOTO") }
-            jsonPath("$.starters[0].title") { value("새 자료") }
+            jsonPath("$.guides.length()") { value(1) }
+            jsonPath("$.guides[0].order") { value(1) }
+            jsonPath("$.guides[0].kind") { value("PHOTO") }
+            jsonPath("$.guides[0].title") { value("새 자료") }
             jsonPath("$.nextStep") { value("공방 가 보기") }
             jsonPath("$.hooks.length()") { value(1) }
             jsonPath("$.hooks[0]") { value("CUTENESS") }
@@ -62,7 +62,7 @@ class EditPostTest(
         }
         mockMvc.get("/api/v1/posts/$postId").andExpect {
             jsonPath("$.subjectName") { value("코바늘") }
-            jsonPath("$.starters.length()") { value(1) }
+            jsonPath("$.guides.length()") { value(1) }
             jsonPath("$.hooks[0]") { value("CUTENESS") }
         }
     }
@@ -74,13 +74,13 @@ class EditPostTest(
 
         editPost(postId, authorId, postBody(nextStep = "\"   \"")).andExpect {
             status { isOk() }
-            jsonPath("$.starters.length()") { value(0) }
+            jsonPath("$.guides.length()") { value(0) }
             jsonPath("$.hooks.length()") { value(0) }
             jsonPath("$.nextStep") { value(null) }
         }
         editPost(postId, authorId, """{"subjectName":"뜨개질","category":"HOBBY","reason":"이유"}""").andExpect {
             status { isOk() }
-            jsonPath("$.starters.length()") { value(0) }
+            jsonPath("$.guides.length()") { value(0) }
             jsonPath("$.nextStep") { value(null) }
         }
     }
@@ -124,7 +124,7 @@ class EditPostTest(
         }
         mockMvc.get("/api/v1/posts/$postId").andExpect {
             jsonPath("$.subjectName") { value("뜨개질") }
-            jsonPath("$.starters.length()") { value(2) }
+            jsonPath("$.guides.length()") { value(2) }
         }
     }
 
@@ -150,16 +150,16 @@ class EditPostTest(
     fun `입력 제한을 어기면 400으로 응답하고 글은 그대로다`() {
         val authorId = users.newAuthorId()
         val postId = createPostId(authorId)
-        val tooManyStarters = "[${List(4) { starter() }.joinToString(",")}]"
+        val tooManyGuides = "[${List(4) { guide() }.joinToString(",")}]"
         val invalidBodies = listOf(
             postBody(subjectName = "   "),
             postBody(subjectName = "가".repeat(31)),
             postBody(category = "\"UNKNOWN\""),
             postBody(reason = "가".repeat(201)),
             postBody(reason = "방향\u202E바꾸기"),
-            postBody(starters = tooManyStarters),
-            postBody(starters = "[${starter(url = "javascript:alert(1)")}]"),
-            postBody(starters = "[${starter(url = "https://user@example.com")}]"),
+            postBody(guides = tooManyGuides),
+            postBody(guides = "[${guide(url = "javascript:alert(1)")}]"),
+            postBody(guides = "[${guide(url = "https://user@example.com")}]"),
             postBody(nextStep = "\"${"가".repeat(61)}\""),
             postBody(hooks = "[\"CUTENESS\",\"COMFORT\",\"WORLDVIEW\",\"RELATIONSHIP\"]"),
             """{"category":"HOBBY","reason":"이유"}""",
@@ -174,7 +174,7 @@ class EditPostTest(
         }
         mockMvc.get("/api/v1/posts/$postId").andExpect {
             jsonPath("$.subjectName") { value("뜨개질") }
-            jsonPath("$.starters.length()") { value(2) }
+            jsonPath("$.guides.length()") { value(2) }
         }
     }
 
@@ -225,8 +225,8 @@ class EditPostTest(
         val postId = createPostId(authorId)
         val executor = Executors.newFixedThreadPool(5)
         val tasks = List(5) { index ->
-            val starters = List(index % 3 + 1) { starter(title = "자료$index") }.joinToString(",")
-            Callable { editPost(postId, authorId, postBody(starters = "[$starters]")).andReturn().response.status }
+            val guides = List(index % 3 + 1) { guide(title = "자료$index") }.joinToString(",")
+            Callable { editPost(postId, authorId, postBody(guides = "[$guides]")).andReturn().response.status }
         }
 
         val statuses = executor.invokeAll(tasks).map { it.get() }
@@ -234,8 +234,8 @@ class EditPostTest(
 
         assertEquals(List(5) { 200 }, statuses)
         val detail = mockMvc.get("/api/v1/posts/$postId").andReturn().response.contentAsString
-        val titles = JsonPath.read<List<String>>(detail, "$.starters[*].title")
-        val orders = JsonPath.read<List<Int>>(detail, "$.starters[*].order")
+        val titles = JsonPath.read<List<String>>(detail, "$.guides[*].title")
+        val orders = JsonPath.read<List<Int>>(detail, "$.guides[*].order")
         assertEquals(1, titles.toSet().size)
         assertEquals(List(titles.size) { it + 1 }, orders)
     }

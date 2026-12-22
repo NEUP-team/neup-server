@@ -7,7 +7,7 @@
 - 나의 최애를 소개하고 다음에 빠질 것을 찾는 커뮤니티 "늪"의 API 서버입니다. 기획·입력 제한은 노션 "늪 프로젝트 시작 문서", API 형태는 노션 "API 명세"를 따릅니다.
 - API를 만들거나 바꾸기 전에 "API 명세"를 조회하고, 형태가 바뀌면 명세를 먼저 고칩니다.
 - 문구에 "사랑"을 쓰지 않고 "최애"와 "빠지다"를 씁니다.
-- 코드 이름은 화면과 같습니다: 소개 글 `post`, 대상 `subject`, 종류 `category`, 빠진 이유 `reason`, 입문 자료 `starter`, 다음 한 걸음 `nextStep`, 빠지는 포인트 `hook`, 덕분에 빠졌어요 `thanks`, 댓글 `comment`, 담아 두기 `bookmark`, 소개한 사람 `author`, 새 소식 `reaction`
+- 코드 이름은 화면과 같습니다: 소개 글 `post`, 대상 `subject`, 종류 `category`, 빠진 이유 `reason`, 입문 자료 `guide`, 다음 한 걸음 `nextStep`, 빠지는 포인트 `hook`, 덕분에 빠졌어요 `thanks`, 댓글 `comment`, 담아 두기 `bookmark`, 소개한 사람 `author`, 새 소식 `reaction`
 
 ## 보안·안정성 (최우선)
 

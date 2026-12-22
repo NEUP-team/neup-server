@@ -32,7 +32,7 @@ class Post(
 
     nextStep: String?,
 
-    starters: List<PostStarter>,
+    guides: List<PostGuide>,
 
     hooks: Set<PostHook>,
 
@@ -61,9 +61,9 @@ class Post(
         protected set
 
     @ElementCollection
-    @CollectionTable(name = "post_starters", joinColumns = [JoinColumn(name = "post_id")])
+    @CollectionTable(name = "post_guides", joinColumns = [JoinColumn(name = "post_id")])
     @OrderColumn(name = "position")
-    val starters: MutableList<PostStarter> = starters.toMutableList()
+    val guides: MutableList<PostGuide> = guides.toMutableList()
 
     @ElementCollection
     @CollectionTable(name = "post_hooks", joinColumns = [JoinColumn(name = "post_id")])
@@ -88,15 +88,15 @@ class Post(
         category: PostCategory,
         reason: String,
         nextStep: String?,
-        starters: List<PostStarter>,
+        guides: List<PostGuide>,
         hooks: Set<PostHook>
     ) {
         this.subjectName = subjectName
         this.category = category
         this.reason = reason
         this.nextStep = nextStep
-        this.starters.clear()
-        this.starters.addAll(starters)
+        this.guides.clear()
+        this.guides.addAll(guides)
         this.hooks.clear()
         this.hooks.addAll(hooks)
     }
