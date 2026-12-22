@@ -5,37 +5,71 @@ import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
 import com.neup.server.post.PostTestUsers.Companion.postBody
 import com.neup.server.user.UserService
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertTimeoutPreemptively
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.dao.QueryTimeoutException
+import org.springframework.data.domain.PageRequest
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
+import java.time.Duration
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration::class)
 class GetPostsTest(
     @Autowired private val mockMvc: MockMvc,
+    @Autowired private val jdbcTemplate: JdbcTemplate,
+    @Autowired private val postRepository: PostRepository,
     @Autowired userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
     private val users = PostTestUsers(mockMvc, userService, accessTokenProvider)
 
-    @Test
-    fun `최신 글부터 size만큼 주고 nextCursor로 다음 페이지를 이어 준다`() {
-        val authorId = users.newAuthorId()
-        val postIds = List(5) { createPostId(authorId, postBody()) }
-        val afterLast = postIds.last() + 1
+    // 다른 테스트가 남긴 글이 전체 수에 섞이지 않게 비웁니다.
+    @BeforeEach
+    fun clearPosts() {
+        jdbcTemplate.update("delete from posts")
+    }
 
-        val firstPage = getPage("cursor=$afterLast&size=2")
-        assertEquals(listOf(postIds[4], postIds[3]), ids(firstPage))
-        val secondCursor = JsonPath.read<String>(firstPage, "$.nextCursor")
-        val secondPage = getPage("cursor=$secondCursor&size=2")
-        assertEquals(listOf(postIds[2], postIds[1]), ids(secondPage))
+    @Test
+    fun `최신 글부터 페이지 번호에 맞는 글과 전체 수를 준다`() {
+        val postIds = createPostIds(5).reversed()
+
+        assertPage(getPage("page=1&size=2"), postIds.subList(0, 2), page = 1, totalPages = 3, totalCount = 5)
+        assertPage(getPage("page=2&size=2"), postIds.subList(2, 4), page = 2, totalPages = 3, totalCount = 5)
+        assertPage(getPage("page=3&size=2"), postIds.subList(4, 5), page = 3, totalPages = 3, totalCount = 5)
+    }
+
+    @Test
+    fun `글 수가 size로 나누어떨어지면 빈 페이지를 더하지 않는다`() {
+        val postIds = createPostIds(4).reversed()
+
+        assertPage(getPage("page=2&size=2"), postIds.subList(2, 4), page = 2, totalPages = 2, totalCount = 4)
+    }
+
+    @Test
+    fun `마지막보다 큰 페이지는 빈 목록과 전체 수를 준다`() {
+        createPostIds(3)
+
+        listOf(3, Int.MAX_VALUE).forEach { page ->
+            assertPage(getPage("page=$page&size=2"), emptyList(), page = page, totalPages = 2, totalCount = 3)
+            assertPage(getPage("page=$page&size=50"), emptyList(), page = page, totalPages = 1, totalCount = 3)
+        }
+    }
+
+    @Test
+    fun `글이 없으면 전체 페이지 수가 0이다`() {
+        assertPage(getPage(""), emptyList(), page = 1, totalPages = 0, totalCount = 0)
     }
 
     @Test
@@ -43,7 +77,7 @@ class GetPostsTest(
         val authorId = users.newAuthorId()
         val postId = createPostId(authorId, PostTestUsers.VALID_POST)
 
-        mockMvc.get("/api/v1/posts?cursor=${postId + 1}&size=1").andExpect {
+        mockMvc.get("/api/v1/posts").andExpect {
             status { isOk() }
             jsonPath("$.items[0].id") { value(postId) }
             jsonPath("$.items[0].author.id") { value(authorId) }
@@ -58,39 +92,34 @@ class GetPostsTest(
     }
 
     @Test
-    fun `마지막 페이지면 nextCursor가 null이다`() {
-        val authorId = users.newAuthorId()
-        val postId = createPostId(authorId, postBody())
-
-        val page = getPage("cursor=${postId + 1}&size=50")
-        val lastPage = generateSequence(page) { current ->
-            val nextCursor = JsonPath.read<String?>(current, "$.nextCursor") ?: return@generateSequence null
-            getPage("cursor=$nextCursor&size=50")
-        }.last()
-        assertNull(JsonPath.read<String?>(lastPage, "$.nextCursor"))
-    }
-
-    @Test
-    fun `종류와 빠지는 포인트로 거르면 둘 다 맞는 글만 준다`() {
+    fun `종류와 빠지는 포인트로 거르면 둘 다 맞는 글만 주고 전체 수도 맞는 글만 센다`() {
         val authorId = users.newAuthorId()
         val hobbyComfort = createPostId(authorId, postBody(category = "\"HOBBY\"", hooks = "[\"COMFORT\"]"))
         val hobbyGrowth = createPostId(authorId, postBody(category = "\"HOBBY\"", hooks = "[\"GROWTH_STORY\"]"))
         val idolComfort = createPostId(authorId, postBody(category = "\"IDOL\"", hooks = "[\"COMFORT\",\"CUTENESS\"]"))
-        val myPostIds = setOf(hobbyComfort, hobbyGrowth, idolComfort)
-        val afterLast = idolComfort + 1
 
-        fun myIds(query: String): List<Long> = ids(getPage("cursor=$afterLast&size=50&$query")).filter { it in myPostIds }
+        assertPage(getPage("category=HOBBY"), listOf(hobbyGrowth, hobbyComfort), page = 1, totalPages = 1, totalCount = 2)
+        assertPage(getPage("hook=COMFORT"), listOf(idolComfort, hobbyComfort), page = 1, totalPages = 1, totalCount = 2)
+        assertPage(getPage("category=HOBBY&hook=COMFORT"), listOf(hobbyComfort), page = 1, totalPages = 1, totalCount = 1)
+        assertPage(getPage("category=GOODS"), emptyList(), page = 1, totalPages = 0, totalCount = 0)
+        assertPage(getPage("hook=COMFORT&page=2&size=1"), listOf(hobbyComfort), page = 2, totalPages = 2, totalCount = 2)
+    }
 
-        assertEquals(listOf(hobbyGrowth, hobbyComfort), myIds("category=HOBBY"))
-        assertEquals(listOf(idolComfort, hobbyComfort), myIds("hook=COMFORT"))
-        assertEquals(listOf(hobbyComfort), myIds("category=HOBBY&hook=COMFORT"))
-        assertEquals(emptyList(), myIds("category=GOODS"))
+    @Test
+    fun `지운 글은 목록과 전체 수에서 빠진다`() {
+        val authorId = users.newAuthorId()
+        val keptId = createPostId(authorId, postBody())
+        val deletedId = createPostId(authorId, postBody())
+        mockMvc.delete("/api/v1/posts/$deletedId") { users.bearer(this, authorId) }.andExpect { status { isNoContent() } }
+
+        assertPage(getPage(""), listOf(keptId), page = 1, totalPages = 1, totalCount = 1)
     }
 
     @Test
     fun `잘못된 쿼리는 400으로 응답한다`() {
-        val invalidQueries = listOf("size=0", "size=51", "size=abc", "cursor=abc", "cursor=0", "cursor=-1", "category=LOVE", "category=hobby", "hook=LOVE")
-        invalidQueries.forEach { query ->
+        val invalidPages = listOf("page=0", "page=-1", "page=abc", "page=1.5", "page=2147483648")
+        val invalidQueries = listOf("size=0", "size=51", "size=abc", "category=LOVE", "category=hobby", "hook=LOVE")
+        (invalidPages + invalidQueries).forEach { query ->
             mockMvc.get("/api/v1/posts?$query").andExpect {
                 status { isBadRequest() }
                 jsonPath("$.code") { value("INVALID_REQUEST") }
@@ -99,17 +128,41 @@ class GetPostsTest(
     }
 
     @Test
-    fun `size를 빼면 20개까지 준다`() {
-        val authorId = users.newAuthorId()
-        val postIds = List(10) { createPostId(authorId, postBody()) } + List(10) { createPostId(users.newAuthorId(), postBody()) } +
-            List(1) { createPostId(users.newAuthorId(), postBody()) }
+    fun `page와 size를 빼면 첫 페이지를 20개까지 준다`() {
+        val postIds = createPostIds(21).reversed()
 
-        val page = getPage("cursor=${postIds.last() + 1}")
-        assertEquals(20, ids(page).size)
+        assertPage(getPage(""), postIds.take(20), page = 1, totalPages = 2, totalCount = 21)
+    }
+
+    @Test
+    fun `글 세기와 목록 조회가 오래 걸리면 끝까지 기다리지 않고 멈춘다`() {
+        val dataSource = assertNotNull(jdbcTemplate.dataSource)
+        dataSource.connection.use { connection ->
+            connection.autoCommit = false
+            connection.createStatement().use { it.execute("lock table posts in access exclusive mode") }
+            try {
+                assertTimeoutPreemptively(Duration.ofSeconds(20)) {
+                    assertFailsWith<QueryTimeoutException> { postRepository.countPosts(null, null) }
+                    assertFailsWith<QueryTimeoutException> { postRepository.findPage(null, null, PageRequest.of(0, 1)) }
+                }
+            } finally {
+                connection.rollback()
+            }
+        }
+    }
+
+    private fun assertPage(body: String, ids: List<Long>, page: Int, totalPages: Int, totalCount: Int) {
+        assertEquals(ids, ids(body))
+        assertEquals(page, JsonPath.read(body, "$.page"))
+        assertEquals(totalPages, JsonPath.read(body, "$.totalPages"))
+        assertEquals(totalCount, JsonPath.read(body, "$.totalCount"))
     }
 
     private fun getPage(query: String): String =
         mockMvc.get("/api/v1/posts?$query").andExpect { status { isOk() } }.andReturn().response.contentAsString
+
+    // 한 사람이 1시간에 올릴 수 있는 수를 넘지 않게 글마다 새 사람이 씁니다.
+    private fun createPostIds(count: Int): List<Long> = List(count) { createPostId(users.newAuthorId(), postBody()) }
 
     private fun ids(page: String): List<Long> = JsonPath.read<List<Number>>(page, "$.items[*].id").map { it.toLong() }
 

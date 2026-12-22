@@ -10,6 +10,7 @@ import com.neup.server.thanks.ThanksRepository
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.data.domain.Limit
+import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -80,10 +81,14 @@ class PostService(
     }
 
     @Transactional(readOnly = true)
-    fun getPage(category: PostCategory?, hook: PostHook?, cursor: String?, size: Int): PostListResponse {
-        val cursorId = CursorParser.parseId(cursor)
-        val posts = postRepository.findPage(category, hook, cursorId, Limit.of(fetchSizeOf(size)))
-        return toListResponse(posts, size)
+    fun getPage(category: PostCategory?, hook: PostHook?, page: Int, size: Int): PostPageResponse {
+        val totalCount = postRepository.countPosts(category, hook)
+        val totalPages = Math.ceilDiv(totalCount, size).toInt()
+        // 있는 페이지만 조회해, 아주 큰 번호를 보내도 DB가 글을 끝까지 건너뛰며 읽지 않게 합니다.
+        if (page > totalPages) return PostPageResponse(emptyList(), page, totalPages, totalCount)
+        val posts = postRepository.findPage(category, hook, PageRequest.of(page - 1, size))
+        val items = posts.map { post -> PostResponse.from(post) }
+        return PostPageResponse(items, page, totalPages, totalCount)
     }
 
     @Transactional(readOnly = true)
