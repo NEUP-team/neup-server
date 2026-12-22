@@ -7,7 +7,8 @@ set -euo pipefail
 readonly SERVICE=neup-server
 readonly REGION=asia-northeast3
 readonly CANDIDATE_TAG=candidate
-readonly SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+readonly SCRIPT_DIR
 readonly SECRET_NAMES=(
   DB_URL DB_USERNAME DB_PASSWORD
   GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET
