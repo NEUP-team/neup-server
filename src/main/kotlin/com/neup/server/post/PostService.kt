@@ -112,6 +112,30 @@ class PostService(
         return PostDetailResponse.from(post, viewerId, isThanked, isBookmarked)
     }
 
+    @Transactional(readOnly = true)
+    fun getRelatedPage(postId: Long, viewerId: Long?, cursor: String?, size: Int): PostListResponse {
+        val relatedCursor = RelatedPostCursor.parse(cursor)
+        val post = postRepository.findActiveById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val hooks = post.hooks.toSet()
+        if (hooks.isEmpty()) return PostListResponse(emptyList(), null)
+        val ranks = postRepository.findRelatedRanks(
+            postId = postId,
+            hooks = hooks,
+            viewerId = viewerId,
+            cursorCount = relatedCursor?.sharedHookCount,
+            cursorPostId = relatedCursor?.postId,
+            limit = Limit.of(fetchSizeOf(size))
+        )
+        val pageRanks = ranks.take(size)
+        val postsById = postRepository.findActiveByIds(pageRanks.map { rank -> rank.postId }).associateBy { it.id }
+        val items = pageRanks.mapNotNull { rank -> postsById[rank.postId] }.map { PostResponse.from(it) }
+        val nextCursor = if (ranks.size > size) cursorOf(pageRanks.last()) else null
+        return PostListResponse(items, nextCursor)
+    }
+
+    private fun cursorOf(rank: RelatedPostRank): String =
+        RelatedPostCursor(rank.sharedHookCount, rank.postId).toValue()
+
     private fun guidesOf(request: PostRequest): List<PostGuide> =
         request.guides.map { guide -> PostGuide(guide.kind, guide.title.trim(), guide.url) }
 
