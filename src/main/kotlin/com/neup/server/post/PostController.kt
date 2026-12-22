@@ -38,9 +38,9 @@ class PostController(private val postService: PostService) {
     fun getPosts(
         @RequestParam(required = false) category: PostCategory?,
         @RequestParam(required = false) hook: PostHook?,
-        @RequestParam(required = false) cursor: String?,
+        @RequestParam(defaultValue = "1") @Min(1) page: Int,
         @RequestParam(defaultValue = "20") @Min(1) @Max(50) size: Int
-    ): PostListResponse = postService.getPage(category, hook, cursor, size)
+    ): PostPageResponse = postService.getPage(category, hook, page, size)
 
     @GetMapping("/{postId}")
     fun getPost(

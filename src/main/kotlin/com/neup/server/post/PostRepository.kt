@@ -3,6 +3,7 @@ package com.neup.server.post
 import jakarta.persistence.LockModeType
 import jakarta.persistence.QueryHint
 import org.springframework.data.domain.Limit
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
@@ -23,17 +24,30 @@ interface PostRepository : JpaRepository<Post, Long> {
     @Query("select p from Post p where p.id = :postId and p.deletedAt is null")
     fun findActiveByIdForUpdate(postId: Long): Post?
 
+    // 뒤 페이지일수록 앞의 글을 건너뛰며 읽으므로, 글이 많아져도 DB를 오래 붙잡지 못하게 시간을 제한합니다.
+    @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
     @Query(
         """
         select p from Post p
         where p.deletedAt is null
           and (:category is null or p.category = :category)
           and (:hook is null or :hook member of p.hooks)
-          and (:cursor is null or p.id < :cursor)
         order by p.id desc
         """
     )
-    fun findPage(category: PostCategory?, hook: PostHook?, cursor: Long?, limit: Limit): List<Post>
+    fun findPage(category: PostCategory?, hook: PostHook?, pageable: Pageable): List<Post>
+
+    // 조건에 맞는 글을 모두 세므로 목록 조회와 같이 시간을 제한합니다.
+    @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
+    @Query(
+        """
+        select count(p) from Post p
+        where p.deletedAt is null
+          and (:category is null or p.category = :category)
+          and (:hook is null or :hook member of p.hooks)
+        """
+    )
+    fun countPosts(category: PostCategory?, hook: PostHook?): Long
 
     @Query(
         """
