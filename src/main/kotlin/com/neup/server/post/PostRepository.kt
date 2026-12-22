@@ -1,11 +1,13 @@
 package com.neup.server.post
 
 import jakarta.persistence.LockModeType
+import jakarta.persistence.QueryHint
 import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
+import org.springframework.data.jpa.repository.QueryHints
 import java.time.Instant
 
 interface PostRepository : JpaRepository<Post, Long> {
@@ -43,6 +45,35 @@ interface PostRepository : JpaRepository<Post, Long> {
         """
     )
     fun findPageByAuthorId(authorId: Long, cursor: Long?, limit: Limit): List<Post>
+
+    // 겹치는 글을 모두 세어야 순서를 알 수 있어, 글이 많아져도 DB를 오래 붙잡지 못하게 시간을 제한합니다.
+    @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
+    @Query(
+        """
+        select new com.neup.server.post.RelatedPostRank(p.id, count(h))
+        from Post p join p.hooks h
+        where h in :hooks
+          and p.id <> :postId
+          and p.deletedAt is null
+          and (:viewerId is null or p.author.id <> :viewerId)
+        group by p.id
+        having :cursorCount is null
+          or count(h) < :cursorCount
+          or (count(h) = :cursorCount and p.id < :cursorPostId)
+        order by count(h) desc, p.id desc
+        """
+    )
+    fun findRelatedRanks(
+        postId: Long,
+        hooks: Set<PostHook>,
+        viewerId: Long?,
+        cursorCount: Long?,
+        cursorPostId: Long?,
+        limit: Limit
+    ): List<RelatedPostRank>
+
+    @Query("select p from Post p where p.id in :postIds and p.deletedAt is null")
+    fun findActiveByIds(postIds: List<Long>): List<Post>
 
     // 두 숫자를 한 쿼리로 읽어 글 수와 합계가 서로 다른 시점의 값이 되지 않게 합니다.
     @Query(

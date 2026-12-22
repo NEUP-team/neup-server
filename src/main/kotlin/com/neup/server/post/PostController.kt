@@ -48,6 +48,14 @@ class PostController(private val postService: PostService) {
         @AuthenticationPrincipal jwt: Jwt?
     ): PostDetailResponse = postService.getDetail(postId, jwt?.userId())
 
+    @GetMapping("/{postId}/related-posts")
+    fun getRelatedPosts(
+        @PathVariable postId: Long,
+        @AuthenticationPrincipal jwt: Jwt?,
+        @RequestParam(required = false) cursor: String?,
+        @RequestParam(defaultValue = "20") @Min(1) @Max(50) size: Int
+    ): PostListResponse = postService.getRelatedPage(postId, jwt?.userId(), cursor, size)
+
     @PutMapping("/{postId}")
     fun editPost(
         @AuthenticationPrincipal jwt: Jwt,
