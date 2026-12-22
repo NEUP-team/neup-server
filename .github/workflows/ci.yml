@@ -19,3 +19,40 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew build
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: neup
+          POSTGRES_USER: neup
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready --username neup"
+          --health-interval 2s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag neup-server .
+      - name: 운영과 같은 메모리로 켜지는지 확인
+        run: |
+          docker run --detach --name neup-server --network host --memory 512m --cpus 1 \
+            --env DB_URL=jdbc:postgresql://127.0.0.1:5432/neup \
+            --env DB_USERNAME=neup \
+            --env DB_PASSWORD=ci-only \
+            --env GOOGLE_CLIENT_ID=ci-only \
+            --env GOOGLE_CLIENT_SECRET=ci-only \
+            --env KAKAO_CLIENT_ID=ci-only \
+            --env KAKAO_CLIENT_SECRET=ci-only \
+            --env AUTH_TOKEN_SECRET="$(openssl rand -base64 48)" \
+            --env FRONT_URL=http://localhost:8080 \
+            --env SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=3 \
+            neup-server
+          scripts/check-unauthorized.sh http://127.0.0.1:8081
+      - if: failure()
+        run: docker logs neup-server
