@@ -1,0 +1,9 @@
+# 키나 로컬 파일이 새로 생겨도 이미지에 들어가지 않게, 모두 막고 빌드에 필요한 것만 엽니다.
+*
+!gradlew
+!gradle
+!build.gradle.kts
+!settings.gradle.kts
+!src/main
+**/application-local.yml
+**/.env
