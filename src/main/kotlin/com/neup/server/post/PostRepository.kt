@@ -86,6 +86,19 @@ interface PostRepository : JpaRepository<Post, Long> {
     )
     fun findStatsByAuthorId(authorId: Long): PostStats
 
+    // 그 사람의 글을 모두 세므로, 글이 아주 많은 사람을 반복해 조회해도 DB를 오래 붙잡지 못하게 시간을 제한합니다.
+    @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
+    @Query(
+        """
+        select new com.neup.server.post.PostHookCount(h, count(p), max(p.id))
+        from Post p join p.hooks h
+        where p.author.id = :authorId
+          and p.deletedAt is null
+        group by h
+        """
+    )
+    fun findHookCountsByAuthorId(authorId: Long): List<PostHookCount>
+
     @Query("select p.author.id from Post p where p.id = :postId and p.deletedAt is null")
     fun findAuthorIdById(postId: Long): Long?
 
