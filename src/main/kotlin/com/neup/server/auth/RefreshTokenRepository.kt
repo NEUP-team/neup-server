@@ -21,7 +21,39 @@ interface RefreshTokenRepository : JpaRepository<RefreshToken, Long> {
     @Query("delete from RefreshToken t where t.userId = :userId")
     fun deleteAllByUserId(userId: Long): Int
 
+    // 재발급 중이거나 다른 인스턴스가 지우는 줄은 기다리지 않고 건너뛰어, 정리가 로그인 요청과 서로 막지 않게 합니다.
     @Modifying
-    @Query("delete from RefreshToken t where t.expiresAt < :now or t.usedAt < :usedBefore")
-    fun deleteStale(now: Instant, usedBefore: Instant): Int
+    @Query(
+        value = """
+        delete from refresh_tokens
+        where id = any(array(
+            select id from refresh_tokens
+            where expires_at < :now
+            order by expires_at
+            limit :maxCount
+            for update skip locked
+        ))
+        """,
+        nativeQuery = true
+    )
+    fun deleteExpired(now: Instant, maxCount: Int): Int
+
+    @Modifying
+    @Query(
+        value = """
+        delete from refresh_tokens
+        where id = any(array(
+            select id from refresh_tokens
+            where id in (
+                select id from refresh_tokens
+                where user_id = :userId and used_at < :usedBefore
+                order by used_at desc
+                offset :keepCount
+            )
+            for update skip locked
+        ))
+        """,
+        nativeQuery = true
+    )
+    fun deleteOldestUsed(userId: Long, usedBefore: Instant, keepCount: Int): Int
 }

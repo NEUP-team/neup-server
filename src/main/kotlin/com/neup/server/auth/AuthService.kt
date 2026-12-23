@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 @Service
 class AuthService(
@@ -25,6 +26,7 @@ class AuthService(
         val expiresAt = now.plus(properties.refreshTokenValidity)
         refreshTokenRepository.save(RefreshToken(userId, TokenHasher.hash(token), expiresAt, now))
         removeOldestOverLimit(userId)
+        removeOldestUsedOverLimit(userId, now)
         return token
     }
 
@@ -57,11 +59,10 @@ class AuthService(
         refreshTokenRepository.delete(stored)
     }
 
-    @Transactional
-    fun deleteStaleRefreshTokens(): Int {
-        val now = clock.instant()
-        return refreshTokenRepository.deleteStale(now, now.minus(USED_TOKEN_RETENTION))
-    }
+    // 쓴 토큰도 만료될 때까지 남겨야, 훔친 토큰이 먼저 쓰이고 주인이 며칠 뒤에 돌아와도 탈취를 알아챌 수 있습니다.
+    @Transactional(timeout = CLEANUP_TIMEOUT_SECONDS)
+    fun deleteExpiredRefreshTokens(): Int =
+        refreshTokenRepository.deleteExpired(clock.instant(), MAX_DELETED_TOKENS_PER_CLEANUP)
 
     // 한 사람이 쌓을 수 있는 로그인 수를 묶어, 토큰을 무한히 만들어 DB를 채우는 일을 막습니다.
     private fun removeOldestOverLimit(userId: Long) {
@@ -70,9 +71,17 @@ class AuthService(
         if (overLimit.isNotEmpty()) refreshTokenRepository.deleteAll(overLimit)
     }
 
+    // 재발급을 되풀이해 쓴 토큰으로 DB를 채우는 일을 막되, 탈취 기록을 바로 밀어내지 못하게 하루 안에 쓴 것은 지우지 않습니다.
+    private fun removeOldestUsedOverLimit(userId: Long, now: Instant) {
+        val usedBefore = now.minus(MIN_USED_TOKEN_RETENTION)
+        refreshTokenRepository.deleteOldestUsed(userId, usedBefore, properties.maxUsedRefreshTokensPerUser)
+    }
+
     companion object {
         private val REUSE_GRACE_PERIOD: Duration = Duration.ofSeconds(10)
-        private val USED_TOKEN_RETENTION: Duration = Duration.ofDays(1)
+        private val MIN_USED_TOKEN_RETENTION: Duration = Duration.ofDays(1)
+        private const val CLEANUP_TIMEOUT_SECONDS = 5
+        private const val MAX_DELETED_TOKENS_PER_CLEANUP = 10_000
     }
 }
 

@@ -47,6 +47,7 @@ neup:
     access-token-validity: 30m
     refresh-token-validity: 14d
     max-refresh-tokens-per-user: 10
+    max-used-refresh-tokens-per-user: 1000
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
     external-connect-timeout: 3s
     external-read-timeout: 5s
