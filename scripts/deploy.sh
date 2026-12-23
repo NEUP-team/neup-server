@@ -14,6 +14,7 @@ readonly SECRET_NAMES=(
   GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET
   KAKAO_CLIENT_ID KAKAO_CLIENT_SECRET
   AUTH_TOKEN_SECRET
+  PROXY_SECRET
 )
 
 # 저장소가 공개라 Actions 로그도 공개됩니다. gcloud가 출력하는 서버 주소를 가립니다.
