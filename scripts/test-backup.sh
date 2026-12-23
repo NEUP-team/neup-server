@@ -85,7 +85,7 @@ dump=$(find "$SAVE_DIR" -name 'neup-*.dump')
 
 start_database "$RESTORED" 127.0.0.1::5432
 docker exec --interactive "$RESTORED" pg_restore --username=postgres --dbname=postgres \
-  --no-owner --no-privileges --clean --if-exists --exit-on-error <"$dump"
+  --no-owner --no-privileges --schema=public --exit-on-error <"$dump"
 [[ "$(query "$RESTORED" "select subject_name from posts")" == "한글 최애 🎤" ]] || fail "소개 글이 되살아나지 않았습니다."
 [[ "$(query "$RESTORED" "select count(*) from refresh_tokens")" == 0 ]] || fail "로그인 토큰이 백업에 들어갔습니다."
 query "$RESTORED" "insert into users (provider, provider_user_id, created_at) values ('GOOGLE', '3', now())"

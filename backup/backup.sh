@@ -66,7 +66,7 @@ echo "백업을 저장했습니다: $object_name ($(stat -c %s "$DUMP_FILE")바�
 initdb --pgdata="$CHECK_DATA_DIR" --username=postgres --auth=trust --encoding=UTF8 --no-sync >/dev/null
 pg_ctl --pgdata="$CHECK_DATA_DIR" --silent --wait --log="$WORK_DIR/check.log" \
   --options="-c listen_addresses='' -c unix_socket_directories='$WORK_DIR' -c fsync=off" start
-run_on_check pg_restore --dbname=postgres --no-owner --no-privileges --clean --if-exists --exit-on-error "$DUMP_FILE"
+run_on_check pg_restore --dbname=postgres --no-owner --no-privileges --schema=public --exit-on-error "$DUMP_FILE"
 
 restored_tables=$(run_on_check psql --no-psqlrc --tuples-only --no-align --command="$TABLES_SQL")
 if [[ "$restored_tables" != "$source_tables" ]]; then
