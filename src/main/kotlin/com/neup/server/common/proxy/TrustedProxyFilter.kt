@@ -32,6 +32,7 @@ class TrustedProxyFilter(private val properties: ProxyProperties) : OncePerReque
         val address = IpAddressParser.parse(request.getHeader(CLIENT_IP_HEADER).orEmpty())
         if (address == null) {
             log.warn("프록시가 보낸 요청에 올바른 사용자 IP가 없습니다.")
+            request.setAttribute(UNKNOWN_CLIENT_ATTRIBUTE, true)
             return request.remoteAddr
         }
         return address.hostAddress
@@ -40,5 +41,6 @@ class TrustedProxyFilter(private val properties: ProxyProperties) : OncePerReque
     companion object {
         const val SECRET_HEADER = "X-Neup-Proxy-Secret"
         const val CLIENT_IP_HEADER = "X-Neup-Client-IP"
+        const val UNKNOWN_CLIENT_ATTRIBUTE = "com.neup.server.proxy.unknown-client"
     }
 }
