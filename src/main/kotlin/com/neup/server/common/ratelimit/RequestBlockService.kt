@@ -5,6 +5,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.util.concurrent.TimeUnit
 
 @Service
 class RequestBlockService(
@@ -24,9 +25,9 @@ class RequestBlockService(
         return requestBlockRepository.insertOrRenewExpired(target.type.name, target.value, now, expiresAt) > 0
     }
 
-    // IP는 개인정보라 끝난 차단을 계속 남겨 두지 않습니다.
-    @Scheduled(cron = "0 10 4 * * *", zone = "Asia/Seoul")
-    @Transactional
+    // IP는 개인정보라 끝난 차단을 계속 남겨 두지 않습니다. 서버가 꺼져 있던 동안 밀린 것도 지우게 켜질 때 바로 한 번 실행합니다.
+    @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
+    @Transactional(timeout = QUERY_TIMEOUT_SECONDS)
     fun deleteExpiredBlocks() {
         requestBlockRepository.deleteExpired(clock.instant().minus(properties.expiredRetention))
     }
