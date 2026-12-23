@@ -12,10 +12,15 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders
+import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -101,6 +106,32 @@ class AuthControllerTest(
     }
 
     @Test
+    fun `두 탭이 동시에 재발급하면 늦은 쪽은 401을 받고 새 쿠키를 지우지 않는다`() {
+        val oldToken = authService.issueRefreshToken(newUserId())
+        val start = CountDownLatch(1)
+
+        val responses = Executors.newFixedThreadPool(2).use { tabs ->
+            val requests = List(2) {
+                tabs.submit<MockHttpServletResponse> {
+                    start.await()
+                    mockMvc.post("/api/v1/auth/refresh") { cookie(refreshCookie(oldToken)) }.andReturn().response
+                }
+            }
+            start.countDown()
+            requests.map { it.get(30, TimeUnit.SECONDS) }
+        }
+
+        assertEquals(listOf(200, 401), responses.map { it.status }.sorted())
+        val succeeded = responses.first { it.status == 200 }
+        val rejected = responses.first { it.status == 401 }
+        assertNull(rejected.getHeader(HttpHeaders.SET_COOKIE))
+        val newToken = cookieValue(succeeded.getHeader(HttpHeaders.SET_COOKIE))
+        mockMvc.post("/api/v1/auth/refresh") { cookie(refreshCookie(newToken)) }.andExpect {
+            status { isOk() }
+        }
+    }
+
+    @Test
     fun `한참 뒤 이미 쓴 토큰이 다시 오면 탈취로 보고 그 사람의 로그인을 모두 끊는다`() {
         val userId = newUserId()
         val oldToken = authService.issueRefreshToken(userId)
@@ -113,6 +144,7 @@ class AuthControllerTest(
 
         mockMvc.post("/api/v1/auth/refresh") { cookie(refreshCookie(oldToken)) }.andExpect {
             status { isUnauthorized() }
+            header { string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")) }
         }
         mockMvc.post("/api/v1/auth/refresh") { cookie(refreshCookie(newToken)) }.andExpect {
             status { isUnauthorized() }
