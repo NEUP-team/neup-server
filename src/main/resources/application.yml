@@ -50,6 +50,9 @@ neup:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
     external-connect-timeout: 3s
     external-read-timeout: 5s
+  proxy:
+    secret: ${PROXY_SECRET:}
+    public-url: ${neup.auth.front-url}
   request:
     max-body-bytes: 65536
   post:

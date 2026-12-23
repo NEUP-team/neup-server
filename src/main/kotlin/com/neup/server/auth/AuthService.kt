@@ -37,10 +37,9 @@ class AuthService(
         val usedAt = stored.usedAt
         if (usedAt != null) {
             // 여러 탭이 거의 동시에 재발급하는 경우는 막기만 하고, 그보다 늦게 다시 쓰이면 탈취로 보고 그 사람의 로그인을 모두 끊습니다.
-            if (usedAt.plus(REUSE_GRACE_PERIOD).isBefore(now)) {
-                log.warn("이미 쓴 리프레시 토큰이 다시 쓰여 사용자 {}의 로그인을 모두 끊음", stored.userId)
-                refreshTokenRepository.deleteAllByUserId(stored.userId)
-            }
+            if (!usedAt.plus(REUSE_GRACE_PERIOD).isBefore(now)) throw ConcurrentRefreshException()
+            log.warn("이미 쓴 리프레시 토큰이 다시 쓰여 사용자 {}의 로그인을 모두 끊음", stored.userId)
+            refreshTokenRepository.deleteAllByUserId(stored.userId)
             throw ApiException(ErrorCode.INVALID_REFRESH_TOKEN)
         }
         if (!stored.expiresAt.isAfter(now)) {

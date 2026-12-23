@@ -17,7 +17,7 @@ class RateLimitFilter(
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, filterChain: FilterChain) {
         val category = RequestCategory.of(request)
-        val key = "${category.name}:${request.remoteAddr}"
+        val key = "${category.name}:${ClientKey.of(request.remoteAddr)}"
         if (rateLimiter.tryAcquire(key, limitOf(category))) {
             filterChain.doFilter(request, response)
             return
