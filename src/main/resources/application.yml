@@ -73,3 +73,10 @@ neup:
     write-per-minute: 30
     read-per-minute: 300
     max-tracked-clients: 100000
+  request-block:
+    rejection-threshold: 1000
+    rejection-window: 10m
+    block-duration: 24h
+    refresh-interval: 30s
+    max-loaded-blocks: 10000
+    expired-retention: 30d
