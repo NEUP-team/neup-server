@@ -23,6 +23,6 @@ class RequestSizeConfig {
 
     companion object {
         // 반복 요청 제한 바로 다음에 둡니다.
-        private const val FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 1
+        private const val FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 2
     }
 }

@@ -19,3 +19,5 @@ neup:
     front-url: http://localhost:8080
     token-secret:
     cookie-secure: false
+  proxy:
+    secret:
