@@ -25,6 +25,9 @@ class AuthController(
         if (refreshToken.isNullOrEmpty()) throw ApiException(ErrorCode.INVALID_REFRESH_TOKEN)
         val result = try {
             authService.refresh(refreshToken)
+        } catch (e: ConcurrentRefreshException) {
+            // 먼저 성공한 탭이 받은 새 쿠키를 늦은 탭의 응답이 지우지 않게 쿠키를 건드리지 않습니다.
+            throw e
         } catch (e: ApiException) {
             refreshTokenCookie.clear(response)
             throw e
