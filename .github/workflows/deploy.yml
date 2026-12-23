@@ -40,6 +40,8 @@ jobs:
     env:
       GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
       IMAGE: asia-northeast3-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/neup/neup-server:${{ github.sha }}
+      BACKUP_IMAGE: asia-northeast3-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/neup/neup-db-backup:${{ github.sha }}
+      BACKUP_BUCKET: ${{ secrets.BACKUP_BUCKET }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,3 +57,9 @@ jobs:
       - run: scripts/deploy.sh
         env:
           FRONT_URL: ${{ secrets.FRONT_URL }}
+      - name: DB 백업 작업 배포
+        if: env.BACKUP_BUCKET != ''
+        run: |
+          docker build --tag "$BACKUP_IMAGE" backup
+          docker push "$BACKUP_IMAGE"
+          scripts/deploy-backup.sh

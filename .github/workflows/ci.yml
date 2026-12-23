@@ -56,3 +56,10 @@ jobs:
           scripts/check-unauthorized.sh http://127.0.0.1:8081
       - if: failure()
         run: docker logs neup-server
+
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/test-backup.sh
