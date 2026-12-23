@@ -1,5 +1,7 @@
 package com.neup.server.auth
 
+import com.neup.server.common.ratelimit.AccountRateLimitFilter
+import com.neup.server.common.ratelimit.RateLimitGuard
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -9,6 +11,7 @@ import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.access.intercept.AuthorizationFilter
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
@@ -24,7 +27,8 @@ class SecurityConfig(private val properties: AuthProperties) {
         accessTokenResponseClient: OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest>,
         successHandler: OAuth2LoginSuccessHandler,
         failureHandler: OAuth2LoginFailureHandler,
-        entryPoint: ApiAuthenticationEntryPoint
+        entryPoint: ApiAuthenticationEntryPoint,
+        rateLimitGuard: RateLimitGuard
     ): SecurityFilterChain {
         http
             // 토큰을 헤더로 받고, 리프레시 쿠키는 SameSite=Lax·경로 제한으로 다른 사이트의 요청에 실리지 않게 합니다.
@@ -49,6 +53,7 @@ class SecurityConfig(private val properties: AuthProperties) {
                 it.authenticationEntryPoint(entryPoint)
                 it.accessDeniedHandler(entryPoint)
             }
+            .addFilterBefore(AccountRateLimitFilter(rateLimitGuard), AuthorizationFilter::class.java)
             .authorizeHttpRequests {
                 it.requestMatchers("/error").permitAll()
                 it.requestMatchers("/api/v1/auth/**").permitAll()

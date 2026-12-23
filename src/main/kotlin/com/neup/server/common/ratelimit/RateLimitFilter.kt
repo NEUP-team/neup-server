@@ -1,51 +1,25 @@
 package com.neup.server.common.ratelimit
 
-import com.neup.server.common.ErrorCode
-import com.neup.server.common.ErrorResponseWriter
+import com.neup.server.common.IpAddressParser
+import com.neup.server.common.proxy.TrustedProxyFilter
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpMethod
 import org.springframework.web.filter.OncePerRequestFilter
 
-class RateLimitFilter(
-    private val rateLimiter: RateLimiter,
-    private val properties: RateLimitProperties,
-    private val errorResponseWriter: ErrorResponseWriter
-) : OncePerRequestFilter() {
+class RateLimitFilter(private val rateLimitGuard: RateLimitGuard) : OncePerRequestFilter() {
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, filterChain: FilterChain) {
-        val category = RequestCategory.of(request)
-        val key = "${category.name}:${ClientKey.of(request.remoteAddr)}"
-        if (rateLimiter.tryAcquire(key, limitOf(category))) {
+        val target = BlockTarget(BlockTargetType.IP, ClientKey.of(request.remoteAddr))
+        if (rateLimitGuard.isAllowed(request, response, target, isBlockable(request))) {
             filterChain.doFilter(request, response)
-            return
         }
-        response.setHeader(HttpHeaders.RETRY_AFTER, rateLimiter.secondsUntilNextWindow().toString())
-        errorResponseWriter.write(response, ErrorCode.TOO_MANY_REQUESTS)
     }
 
-    private fun limitOf(category: RequestCategory): Int = when (category) {
-        RequestCategory.AUTH -> properties.authPerMinute
-        RequestCategory.WRITE -> properties.writePerMinute
-        RequestCategory.READ -> properties.readPerMinute
-    }
-
-    private enum class RequestCategory {
-        AUTH,
-        WRITE,
-        READ;
-
-        companion object {
-            private val AUTH_PATH_PREFIXES = listOf("/oauth2/", "/login/", "/api/v1/auth/")
-            private val READ_METHODS = setOf(HttpMethod.GET.name(), HttpMethod.HEAD.name(), HttpMethod.OPTIONS.name())
-
-            fun of(request: HttpServletRequest): RequestCategory {
-                val path = request.requestURI
-                if (AUTH_PATH_PREFIXES.any { path.startsWith(it) }) return AUTH
-                return if (request.method in READ_METHODS) READ else WRITE
-            }
-        }
+    // 프록시나 내부 주소는 모든 사용자가 함께 쓰는 IP라, 막으면 서비스 전체가 멈춥니다.
+    private fun isBlockable(request: HttpServletRequest): Boolean {
+        if (request.getAttribute(TrustedProxyFilter.UNKNOWN_CLIENT_ATTRIBUTE) != null) return false
+        val address = IpAddressParser.parse(request.remoteAddr) ?: return false
+        return !(address.isLoopbackAddress || address.isLinkLocalAddress || address.isSiteLocalAddress)
     }
 }
