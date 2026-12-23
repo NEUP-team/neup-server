@@ -116,6 +116,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
         accessTokenValidity = Duration.ofMinutes(30),
         refreshTokenValidity = Duration.ofDays(14),
         maxRefreshTokensPerUser = 10,
+        maxUsedRefreshTokensPerUser = 1000,
         cookieSecure = true,
         externalConnectTimeout = Duration.ofSeconds(3),
         externalReadTimeout = Duration.ofSeconds(5)

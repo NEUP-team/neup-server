@@ -10,6 +10,7 @@ data class AuthProperties(
     val accessTokenValidity: Duration,
     val refreshTokenValidity: Duration,
     val maxRefreshTokensPerUser: Int,
+    val maxUsedRefreshTokensPerUser: Int,
     val cookieSecure: Boolean,
     val externalConnectTimeout: Duration,
     val externalReadTimeout: Duration
