@@ -88,7 +88,7 @@
   - PR 본문 "문서"에 고친 문서와 새 문서 후보를 적습니다. 없으면 "없음"이라고 적습니다.
 - PR 본문: 작업 내용 → 주요 변경 사항 → 보안·안정성 → 비용 → 규칙에 없어 정한 것(이유 포함) → 테스트 → 문서. 관련 이슈는 `Closes #N`.
 - 이슈·PR 담당자는 `GwonDongHyeon21`, 라벨은 주된 type 하나(`feat` → `feature`, 나머지는 type 이름과 같음).
-- 커밋 작성자는 `GwonDongHyeon21 <173195988+GwonDongHyeon21@users.noreply.github.com>`. 커밋 메시지와 이슈·PR 본문에 Claude 표기(`Co-Authored-By: Claude`, `Generated with Claude Code` 등)를 넣지 않습니다.
+- 커밋 작성자는 `GwonDongHyeon21 <173195988+GwonDongHyeon21@users.noreply.github.com>`. 커밋 메시지와 이슈·PR 본문에 Claude 표기(`Co-Authored-By: Claude`, `Generated with Claude Code` 등)를 넣지 않습니다. PR 본문 첫 줄에 `Requested by` 줄도 넣지 않습니다.
 - 다음은 자동으로 하지 않고 멈춰서 묻습니다.
   - `develop` 머지와 다음 작업 시작
   - `release` 머지와 운영 배포
