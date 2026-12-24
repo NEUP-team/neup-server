@@ -54,6 +54,7 @@ neup:
   proxy:
     secret: ${PROXY_SECRET:}
     public-url: ${neup.auth.front-url}
+    required: ${PROXY_REQUIRED:false}
   request:
     max-body-bytes: 65536
   post:
