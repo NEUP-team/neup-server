@@ -4,6 +4,7 @@ import com.jayway.jsonpath.JsonPath
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
 import com.neup.server.post.PostTestUsers.Companion.postBody
+import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -22,6 +23,7 @@ import kotlin.test.assertNull
 @Import(TestcontainersConfiguration::class)
 class GetUserPostsTest(
     @Autowired private val mockMvc: MockMvc,
+    @Autowired private val userRepository: UserRepository,
     @Autowired userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
@@ -76,7 +78,7 @@ class GetUserPostsTest(
     @Test
     fun `글을 쓰지 않은 사람과 없는 사람과 글을 모두 지운 사람은 똑같이 404로 응답한다`() {
         val noPostAuthorId = users.newAuthorId()
-        val noNicknameUserId = users.newUserId()
+        val noNicknameUserId = users.newUserIdWithoutNickname(userRepository)
         val allDeletedAuthorId = users.newAuthorId()
         deletePost(allDeletedAuthorId, createPostId(allDeletedAuthorId))
         val userIds = listOf(noPostAuthorId, noNicknameUserId, allDeletedAuthorId, Long.MAX_VALUE, 0L)

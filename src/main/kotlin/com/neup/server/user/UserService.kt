@@ -17,6 +17,7 @@ class UserService(
     private val userRepository: UserRepository,
     private val postRepository: PostRepository,
     private val bookmarkRepository: BookmarkRepository,
+    private val randomNicknameGenerator: RandomNicknameGenerator,
     private val clock: Clock
 ) {
 
@@ -24,8 +25,7 @@ class UserService(
     fun findOrCreate(provider: AuthProvider, providerUserId: String): Long {
         val existing = userRepository.findByProviderAndProviderUserId(provider, providerUserId)
         if (existing != null) return existing.id
-        val created = userRepository.save(User(provider, providerUserId, clock.instant()))
-        return created.id
+        return create(provider, providerUserId)
     }
 
     @Transactional(readOnly = true)
@@ -64,6 +64,21 @@ class UserService(
         return UserResponse.from(user)
     }
 
+    private fun create(provider: AuthProvider, providerUserId: String): Long {
+        repeat(MAX_NICKNAME_ATTEMPTS) {
+            userRepository.insertWithTemporaryNickname(
+                provider = provider.name,
+                providerUserId = providerUserId,
+                nickname = randomNicknameGenerator.generate(),
+                createdAt = clock.instant()
+            )
+            // 저장하지 못했어도 같은 계정이 동시에 가입했으면 그 사용자를 찾고, 닉네임만 겹쳤으면 다시 만듭니다.
+            val user = userRepository.findByProviderAndProviderUserId(provider, providerUserId)
+            if (user != null) return user.id
+        }
+        throw IllegalStateException("겹치지 않는 임의 닉네임을 만들지 못했습니다.")
+    }
+
     private fun findTopHooks(userId: Long): List<PostHook> =
         postRepository.findHookCountsByAuthorId(userId)
             .sortedWith(TOP_HOOK_ORDER)
@@ -75,6 +90,7 @@ class UserService(
         userRepository.findByIdOrNull(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
 
     companion object {
+        private const val MAX_NICKNAME_ATTEMPTS = 10
         private const val MAX_TOP_HOOKS = 3
         private val TOP_HOOK_ORDER = compareByDescending<PostHookCount> { it.postCount }
             .thenByDescending { it.latestPostId }

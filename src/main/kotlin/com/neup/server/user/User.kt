@@ -32,10 +32,15 @@ class User(
         protected set
 
     @Column(nullable = false)
+    var hasTemporaryNickname: Boolean = false
+        protected set
+
+    @Column(nullable = false)
     var lastSeenReactionId: Long = 0
         protected set
 
     fun changeNickname(newNickname: String) {
         nickname = newNickname
+        hasTemporaryNickname = false
     }
 }
