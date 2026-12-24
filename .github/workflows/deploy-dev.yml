@@ -1,0 +1,43 @@
+name: Deploy dev
+
+on:
+  push:
+    branches:
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment: development
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # 이름을 운영과 다르게 두어, 값을 빠뜨려도 운영 값으로 배포되지 않게 합니다.
+      GCP_PROJECT_ID: ${{ secrets.DEV_GCP_PROJECT_ID }}
+      IMAGE: asia-northeast3-docker.pkg.dev/${{ secrets.DEV_GCP_PROJECT_ID }}/neup/neup-server:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag "$IMAGE" .
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.DEV_GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.DEV_GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - run: gcloud auth configure-docker asia-northeast3-docker.pkg.dev --quiet
+      - run: docker push "$IMAGE"
+      - run: scripts/deploy.sh
+        env:
+          FRONT_URL: ${{ secrets.DEV_FRONT_URL }}
+          MAX_INSTANCES: 1
+          PROXY_REQUIRED: true

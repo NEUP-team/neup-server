@@ -4,6 +4,9 @@ set -euo pipefail
 
 : "${GCP_PROJECT_ID:?}" "${FRONT_URL:?}" "${IMAGE:?}"
 
+readonly MAX_INSTANCES="${MAX_INSTANCES:-2}"
+readonly PROXY_REQUIRED="${PROXY_REQUIRED:-false}"
+
 readonly SERVICE=neup-server
 readonly REGION=asia-northeast3
 readonly CANDIDATE_TAG=candidate
@@ -16,6 +19,13 @@ readonly SECRET_NAMES=(
   AUTH_TOKEN_SECRET
   PROXY_SECRET
 )
+
+# 프록시만 받는 서버는 직접 온 확인 요청을 403으로 막습니다.
+expected_response="401 UNAUTHORIZED"
+if [[ "$PROXY_REQUIRED" == true ]]; then
+  expected_response="403 FORBIDDEN"
+fi
+readonly expected_response
 
 # 저장소가 공개라 Actions 로그도 공개됩니다. gcloud가 출력하는 서버 주소를 가립니다.
 run_gcloud() {
@@ -37,9 +47,9 @@ deploy_args=(
   --region="$REGION"
   --service-account="neup-server-runtime@$GCP_PROJECT_ID.iam.gserviceaccount.com"
   --set-secrets="$secrets"
-  --set-env-vars="FRONT_URL=$FRONT_URL,SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=3"
+  --set-env-vars="FRONT_URL=$FRONT_URL,PROXY_REQUIRED=$PROXY_REQUIRED,SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=3"
   --min-instances=0
-  --max-instances=2
+  --max-instances="$MAX_INSTANCES"
   --concurrency=40
   --memory=512Mi
   --cpu=1
@@ -55,12 +65,12 @@ if [[ -z "$existing" ]]; then
   # 서비스를 처음 만들 때는 요청을 받지 않는 배포를 할 수 없습니다.
   run_gcloud run deploy "$SERVICE" "${deploy_args[@]}"
   url=$(service_json | jq -er '.status.url')
-  "$SCRIPT_DIR/check-unauthorized.sh" "$url"
+  "$SCRIPT_DIR/check-unauthorized.sh" "$url" "$expected_response"
   exit 0
 fi
 
 run_gcloud run deploy "$SERVICE" "${deploy_args[@]}" --no-traffic --tag="$CANDIDATE_TAG"
 candidate_url=$(service_json | jq -er --arg tag "$CANDIDATE_TAG" '.status.traffic[] | select(.tag == $tag) | .url')
-"$SCRIPT_DIR/check-unauthorized.sh" "$candidate_url"
+"$SCRIPT_DIR/check-unauthorized.sh" "$candidate_url" "$expected_response"
 run_gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-latest
 run_gcloud run services update-traffic "$SERVICE" --region="$REGION" --remove-tags="$CANDIDATE_TAG"

@@ -36,7 +36,8 @@
 - Kotlin, Spring Boot 4.x(뼈대를 만들 때 최신 안정 버전), Java 21, Gradle Kotlin DSL. 버전은 `gradle/libs.versions.toml`에서 관리합니다.
 - Spring MVC(동기)로 씁니다. WebFlux·코루틴 컨트롤러는 쓰지 않습니다.
 - DB: PostgreSQL + Spring Data JPA, 스키마 변경은 Flyway 마이그레이션 파일로만 합니다. 테스트는 Testcontainers의 PostgreSQL로 돌립니다.
-- 배포: Google Cloud Run 서울(`asia-northeast3`). 운영 DB: Supabase Postgres 서울(Session pooler로 접속, Supabase의 Data API·Auth는 쓰지 않음).
+- 운영 배포: Google Cloud Run 서울(`asia-northeast3`). 운영 DB: Supabase Postgres 서울(Session pooler로 접속, Supabase의 Data API·Auth는 쓰지 않음).
+- 개발 서버: 운영과 분리된 구글 클라우드 프로젝트와 Supabase 프로젝트를 씁니다. `develop`에 머지되면 자동으로 배포되고, 화면의 프록시를 거친 요청만 받습니다. 운영 데이터와 비밀 값을 개발 서버로 옮기지 않습니다.
 - 로그인: 카카오·구글 소셜 로그인. 키는 사용자가 콘솔에서 발급하고, Claude는 값을 받거나 저장소에 적지 않습니다.
 - 로컬 실행 포트는 8081입니다(화면 로컬 실행 8080과 겹치지 않게).
 
