@@ -2,6 +2,7 @@ package com.neup.server.user
 
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
+import org.hamcrest.Matchers.matchesPattern
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -14,6 +15,8 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -25,14 +28,42 @@ class UserControllerTest(
 ) {
 
     @Test
-    fun `처음 로그인한 사람의 내 정보는 닉네임이 null이다`() {
+    fun `처음 로그인한 사람의 내 정보는 임의 닉네임이고 아직 확정하지 않은 상태다`() {
         val userId = newUserId()
 
         mockMvc.get("/api/v1/users/me") { bearer(userId) }.andExpect {
             status { isOk() }
             jsonPath("$.id") { value(userId) }
-            jsonPath("$.nickname") { value(null) }
+            jsonPath("$.nickname") { value(matchesPattern("^[가-힣a-zA-Z0-9_]{2,12}$")) }
+            jsonPath("$.isNicknameConfirmed") { value(false) }
         }
+    }
+
+    @Test
+    fun `임의 닉네임을 그대로 저장하면 확정한 상태가 된다`() {
+        val userId = newUserId()
+        val temporaryNickname = assertNotNull(userService.getMe(userId).nickname)
+
+        patchNickname(userId, temporaryNickname).andExpect {
+            status { isOk() }
+            jsonPath("$.nickname") { value(temporaryNickname) }
+            jsonPath("$.isNicknameConfirmed") { value(true) }
+        }
+        mockMvc.get("/api/v1/users/me") { bearer(userId) }.andExpect {
+            jsonPath("$.isNicknameConfirmed") { value(true) }
+        }
+    }
+
+    @Test
+    fun `닉네임 저장에 실패하면 확정하지 않은 상태 그대로다`() {
+        val userId = newUserId()
+        val takenNickname = uniqueNickname()
+        patchNickname(newUserId(), takenNickname)
+
+        patchNickname(userId, takenNickname).andExpect { status { isConflict() } }
+        patchNickname(userId, "늪 지기").andExpect { status { isBadRequest() } }
+
+        assertEquals(false, userService.getMe(userId).isNicknameConfirmed)
     }
 
     @Test

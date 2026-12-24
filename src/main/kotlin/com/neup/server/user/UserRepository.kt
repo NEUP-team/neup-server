@@ -5,10 +5,23 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
+import java.time.Instant
 
 interface UserRepository : JpaRepository<User, Long> {
 
     fun findByProviderAndProviderUserId(provider: AuthProvider, providerUserId: String): User?
+
+    // 같은 계정의 동시 로그인이나 닉네임 중복이면 오류 대신 0을 돌려줘, 트랜잭션을 깨지 않고 다시 시도할 수 있게 합니다.
+    @Modifying
+    @Query(
+        value = """
+        insert into users (provider, provider_user_id, nickname, has_temporary_nickname, created_at)
+        values (:provider, :providerUserId, :nickname, true, :createdAt)
+        on conflict do nothing
+        """,
+        nativeQuery = true
+    )
+    fun insertWithTemporaryNickname(provider: String, providerUserId: String, nickname: String, createdAt: Instant): Int
 
     @Query("select count(u) > 0 from User u where lower(u.nickname) = lower(:nickname) and u.id <> :userId")
     fun existsNicknameOfOtherUser(nickname: String, userId: Long): Boolean

@@ -2,6 +2,8 @@ package com.neup.server.post
 
 import com.neup.server.auth.AccessTokenProvider
 import com.neup.server.user.AuthProvider
+import com.neup.server.user.User
+import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
@@ -9,6 +11,7 @@ import org.springframework.test.web.servlet.MockHttpServletRequestDsl
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.post
+import java.time.Instant
 import java.util.UUID
 
 class PostTestUsers(
@@ -18,6 +21,10 @@ class PostTestUsers(
 ) {
 
     fun newUserId(): Long = userService.findOrCreate(AuthProvider.KAKAO, UUID.randomUUID().toString())
+
+    // 임의 닉네임이 생기기 전에 가입해 닉네임이 없는 계정입니다.
+    fun newUserIdWithoutNickname(userRepository: UserRepository): Long =
+        userRepository.save(User(AuthProvider.KAKAO, UUID.randomUUID().toString(), Instant.now())).id
 
     fun newAuthorId(): Long {
         val userId = newUserId()

@@ -21,6 +21,7 @@ import kotlin.test.assertEquals
 @Import(TestcontainersConfiguration::class)
 class GetUserProfileTest(
     @Autowired private val mockMvc: MockMvc,
+    @Autowired private val userRepository: UserRepository,
     @Autowired private val userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
@@ -56,7 +57,7 @@ class GetUserProfileTest(
     @Test
     fun `글을 쓰지 않은 사람과 없는 사람은 똑같이 404로 응답한다`() {
         val noPostAuthorId = users.newAuthorId()
-        val noNicknameUserId = users.newUserId()
+        val noNicknameUserId = users.newUserIdWithoutNickname(userRepository)
         val bodies = listOf(noPostAuthorId, noNicknameUserId, Long.MAX_VALUE, 0L, -1L).map { userId ->
             mockMvc.get("/api/v1/users/$userId").andExpect {
                 status { isNotFound() }

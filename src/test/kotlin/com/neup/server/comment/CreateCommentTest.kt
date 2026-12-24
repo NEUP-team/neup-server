@@ -4,6 +4,7 @@ import com.jayway.jsonpath.JsonPath
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
 import com.neup.server.post.PostTestUsers
+import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
 import org.hamcrest.Matchers
 import org.junit.jupiter.api.Test
@@ -22,6 +23,7 @@ import org.springframework.test.web.servlet.post
 @Import(TestcontainersConfiguration::class)
 class CreateCommentTest(
     @Autowired private val mockMvc: MockMvc,
+    @Autowired private val userRepository: UserRepository,
     @Autowired userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
@@ -125,7 +127,7 @@ class CreateCommentTest(
     fun `닉네임을 정하지 않은 사람이 쓰면 403으로 응답한다`() {
         val postId = createPostId(users.newAuthorId())
 
-        createComment(postId, users.newUserId()).andExpect {
+        createComment(postId, users.newUserIdWithoutNickname(userRepository)).andExpect {
             status { isForbidden() }
             jsonPath("$.code") { value("NICKNAME_REQUIRED") }
         }

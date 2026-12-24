@@ -4,6 +4,7 @@ import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
 import com.neup.server.post.PostTestUsers.Companion.guide
 import com.neup.server.post.PostTestUsers.Companion.postBody
+import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -22,6 +23,7 @@ import kotlin.test.assertEquals
 @Import(TestcontainersConfiguration::class)
 class CreatePostTest(
     @Autowired private val mockMvc: MockMvc,
+    @Autowired private val userRepository: UserRepository,
     @Autowired userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider,
     @Autowired private val postRepository: PostRepository
@@ -87,7 +89,7 @@ class CreatePostTest(
 
     @Test
     fun `닉네임을 정하지 않은 사람이 올리면 403으로 응답한다`() {
-        users.createPost(users.newUserId()).andExpect {
+        users.createPost(users.newUserIdWithoutNickname(userRepository)).andExpect {
             status { isForbidden() }
             jsonPath("$.code") { value("NICKNAME_REQUIRED") }
         }

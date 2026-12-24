@@ -4,6 +4,7 @@ import com.jayway.jsonpath.JsonPath
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
 import com.neup.server.post.PostTestUsers
+import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -22,6 +23,7 @@ import org.springframework.test.web.servlet.post
 @Import(TestcontainersConfiguration::class)
 class ThanksControllerTest(
     @Autowired private val mockMvc: MockMvc,
+    @Autowired private val userRepository: UserRepository,
     @Autowired userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
@@ -108,7 +110,7 @@ class ThanksControllerTest(
     fun `닉네임을 정하지 않은 사람이 보내면 403으로 응답한다`() {
         val postId = createPostId(users.newAuthorId())
 
-        sendThanks(postId, users.newUserId()).andExpect {
+        sendThanks(postId, users.newUserIdWithoutNickname(userRepository)).andExpect {
             status { isForbidden() }
             jsonPath("$.code") { value("NICKNAME_REQUIRED") }
         }
