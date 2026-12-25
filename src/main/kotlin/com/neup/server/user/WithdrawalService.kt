@@ -34,6 +34,13 @@ class WithdrawalService(
         refreshTokenRepository.deleteAllByUserId(userId)
     }
 
+    // 남겨 둔 글·댓글·반응이 다시 조회되고, 탈퇴할 때 뺀 수도 함께 돌아옵니다.
+    @Transactional(timeout = TIMEOUT_SECONDS)
+    fun restore(userId: Long) {
+        if (userRepository.restore(userId) == 0) return
+        changeReactedCounts(userId, 1)
+    }
+
     // 잠그는 순서(사용자, 댓글, 글)는 댓글 쓰기·신고 숨김과 같아야 서로 기다리다 멈추지 않습니다.
     private fun changeReactedCounts(userId: Long, sign: Int) {
         commentRepository.lockAllByAuthorId(userId)

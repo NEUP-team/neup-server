@@ -31,6 +31,7 @@ import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request
 import java.sql.Timestamp
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -49,7 +50,7 @@ class WithdrawalTest(
     @Autowired private val authService: AuthService,
     @Autowired private val userRepository: UserRepository,
     @Autowired private val refreshTokenRepository: RefreshTokenRepository,
-    @Autowired userService: UserService,
+    @Autowired private val userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
     private val users = PostTestUsers(mockMvc, userService, accessTokenProvider)
@@ -306,6 +307,127 @@ class WithdrawalTest(
             assertCounts(postId)
         }
         assertEquals(0, countOf(postId, "comment_count"))
+    }
+
+    @Test
+    fun `같은 계정으로 다시 로그인하면 글과 댓글과 반응과 담아 둔 글과 닉네임이 모두 돌아온다`() {
+        val providerUserId = UUID.randomUUID().toString()
+        val leaverId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+        val nickname = userRepository.findById(leaverId).get().nickname
+        val authorId = users.newAuthorId()
+        val readerId = users.newAuthorId()
+        val leaverPostId = actions.createPostId(leaverId)
+        actions.sendThanks(leaverPostId, readerId)
+        actions.createCommentId(leaverPostId, readerId)
+        val postId = actions.createPostId(authorId)
+        actions.sendThanks(postId, leaverId)
+        actions.createCommentId(postId, leaverId)
+        mockMvc.post("/api/v1/posts/$postId/bookmarks") { users.bearer(this, leaverId) }
+        val leaverReactions = actions.reactionIds(leaverId)
+        val authorReactions = actions.reactionIds(authorId)
+        withdraw(leaverId)
+        assertTrue(actions.reactionIds(authorId).isEmpty())
+
+        assertEquals(leaverId, userService.findOrCreate(AuthProvider.KAKAO, providerUserId))
+
+        refresh(authService.issueRefreshToken(leaverId)).andExpect { status { isOk() } }
+        getAs("/api/v1/users/me", leaverId).andExpect { jsonPath("$.nickname") { value(nickname) } }
+        getAs("/api/v1/users/me/stats", leaverId).andExpect {
+            jsonPath("$.postCount") { value(1) }
+            jsonPath("$.thanksCount") { value(1) }
+            jsonPath("$.bookmarkCount") { value(1) }
+        }
+        mockMvc.get("/api/v1/posts/$leaverPostId").andExpect {
+            status { isOk() }
+            jsonPath("$.thanksCount") { value(1) }
+            jsonPath("$.commentCount") { value(1) }
+        }
+        mockMvc.get("/api/v1/users/$leaverId").andExpect { status { isOk() } }
+        getAs("/api/v1/posts/$postId", leaverId).andExpect {
+            jsonPath("$.thanksCount") { value(1) }
+            jsonPath("$.commentCount") { value(1) }
+            jsonPath("$.isThanked") { value(true) }
+            jsonPath("$.isBookmarked") { value(true) }
+        }
+        mockMvc.get("/api/v1/posts/$postId/comments").andExpect { jsonPath("$.items.length()") { value(1) } }
+        assertEquals(leaverReactions, actions.reactionIds(leaverId))
+        assertEquals(authorReactions, actions.reactionIds(authorId))
+    }
+
+    @Test
+    fun `탈퇴한 동안 숨기거나 되살린 댓글도 되돌린 뒤 댓글 수가 맞는다`() {
+        val leaverId = users.newAuthorId()
+        val postId = actions.createPostId(users.newAuthorId())
+        val hiddenBeforeId = actions.createCommentId(postId, leaverId)
+        val hiddenDuringId = actions.createCommentId(postId, leaverId)
+        actions.createCommentId(postId, leaverId)
+        hideComment(postId, hiddenBeforeId)
+        withdraw(leaverId)
+
+        changeStatus(hiddenBeforeId, "RESTORED")
+        hideComment(postId, hiddenDuringId)
+        assertCounts(postId)
+        withdrawalService.restore(leaverId)
+
+        assertEquals(2, countOf(postId, "comment_count"))
+        assertCounts(postId)
+    }
+
+    @Test
+    fun `지운 글과 신고로 숨긴 글은 되돌려도 다른 사람에게 보이지 않는다`() {
+        val leaverId = users.newAuthorId()
+        val deletedPostId = actions.createPostId(leaverId)
+        val hiddenPostId = actions.createPostId(leaverId)
+        mockMvc.delete("/api/v1/posts/$deletedPostId") { users.bearer(this, leaverId) }
+        jdbcTemplate.update("insert into hidden_contents (target_type, post_id) values ('POST', ?)", hiddenPostId)
+        withdraw(leaverId)
+
+        withdrawalService.restore(leaverId)
+
+        mockMvc.get("/api/v1/posts/$deletedPostId").andExpect { status { isNotFound() } }
+        mockMvc.get("/api/v1/posts/$hiddenPostId").andExpect { status { isNotFound() } }
+        getAs("/api/v1/posts/$hiddenPostId", leaverId).andExpect { jsonPath("$.isHidden") { value(true) } }
+    }
+
+    @Test
+    fun `동시에 여러 번 로그인해도 수를 한 번만 되돌린다`() {
+        val providerUserId = UUID.randomUUID().toString()
+        val leaverId = userService.findOrCreate(AuthProvider.GOOGLE, providerUserId)
+        val postId = actions.createPostId(users.newAuthorId())
+        actions.sendThanks(postId, leaverId)
+        actions.createCommentId(postId, leaverId)
+        withdraw(leaverId)
+
+        val results = runTogether(List(3) { { userService.findOrCreate(AuthProvider.GOOGLE, providerUserId) } })
+
+        results.forEach { assertEquals(leaverId, it.getOrThrow()) }
+        assertEquals(1, countOf(postId, "thanks_count"))
+        assertCounts(postId)
+    }
+
+    @Test
+    fun `탈퇴하지 않은 사람을 되돌려도 수가 바뀌지 않는다`() {
+        val userId = users.newAuthorId()
+        val postId = actions.createPostId(users.newAuthorId())
+        actions.sendThanks(postId, userId)
+
+        withdrawalService.restore(userId)
+
+        assertEquals(1, countOf(postId, "thanks_count"))
+    }
+
+    @Test
+    fun `되돌리고 탈퇴하기를 1분에 3번 넘게 반복하면 429로 응답한다`() {
+        val userId = users.newAuthorId()
+        // 분이 바뀌면 횟수를 새로 세므로, 분이 한 번 바뀌어도 넘도록 두 배보다 많이 보냅니다.
+        val statuses = List(7) {
+            val status = withdraw(userId).andReturn().response.status
+            withdrawalService.restore(userId)
+            status
+        }
+
+        assertEquals(List(3) { 204 }, statuses.take(3))
+        assertTrue(429 in statuses)
     }
 
     private fun runTogether(tasks: List<() -> Any?>): List<Result<Any?>> =

@@ -16,6 +16,7 @@ class UserService(
     private val userRepository: UserRepository,
     private val postRepository: PostRepository,
     private val bookmarkRepository: BookmarkRepository,
+    private val withdrawalService: WithdrawalService,
     private val randomNicknameGenerator: RandomNicknameGenerator,
     private val clock: Clock
 ) {
@@ -23,8 +24,10 @@ class UserService(
     @Transactional
     fun findOrCreate(provider: AuthProvider, providerUserId: String): Long {
         val existing = userRepository.findByProviderAndProviderUserId(provider, providerUserId)
-        if (existing != null) return existing.id
-        return create(provider, providerUserId)
+            ?: return create(provider, providerUserId)
+        // 탈퇴한 사람이 다시 로그인하면 되돌립니다. 완전히 지우기 전까지는 같은 계정으로 새로 가입할 수 없습니다.
+        if (existing.withdrawnAt != null) withdrawalService.restore(existing.id)
+        return existing.id
     }
 
     @Transactional(readOnly = true)

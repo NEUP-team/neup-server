@@ -39,6 +39,10 @@ interface UserRepository : JpaRepository<User, Long> {
     @Query("update User u set u.withdrawnAt = :withdrawnAt where u.id = :userId and u.withdrawnAt is null")
     fun withdraw(userId: Long, withdrawnAt: Instant): Int
 
+    @Modifying
+    @Query("update User u set u.withdrawnAt = null where u.id = :userId and u.withdrawnAt is not null")
+    fun restore(userId: Long): Int
+
     @Query("select u.lastSeenReactionId from User u where u.id = :userId and u.withdrawnAt is null")
     fun findLastSeenReactionIdById(userId: Long): Long?
 
