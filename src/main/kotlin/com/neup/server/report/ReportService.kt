@@ -124,7 +124,7 @@ class ReportService(
 
     // 같은 사람이 동시에 여러 번 보내도 하루 한도를 넘지 않게 사용자 줄을 잠근 뒤 셉니다.
     private fun lockReporter(userId: Long): User =
-        userRepository.findByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+        userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
 
     private fun checkDailyLimit(userId: Long) {
         val since = clock.instant().minus(REPORT_LIMIT_WINDOW)

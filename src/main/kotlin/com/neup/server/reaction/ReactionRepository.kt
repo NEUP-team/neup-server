@@ -35,12 +35,13 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
     @Query(
         """
         select r from Reaction r
-        join fetch r.actor
+        join fetch r.actor a
         join fetch r.post p
         left join fetch r.comment c
         where r.recipientId = :recipientId
           and r.canceled = false
-          and p.deletedAt is null
+          and a.withdrawnAt is null
+          and p.deletedAt is null and p.author.withdrawnAt is null
           and (p.hiddenAt is null or r.type in (POST_HIDDEN, POST_RESTORED))
           and (c.hiddenAt is null or r.type in (COMMENT_HIDDEN, COMMENT_RESTORED))
           and (:cursor is null or r.id < :cursor)
@@ -54,12 +55,15 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
         value = """
         select count(*) from (
             select 1 from reactions r
+            join users a on a.id = r.actor_id
             join posts p on p.id = r.post_id
+            join users pa on pa.id = p.author_id
             left join post_comments c on c.id = r.comment_id
             where r.recipient_id = :recipientId
               and r.id > :lastSeenId
               and r.canceled = false
-              and p.deleted_at is null
+              and a.withdrawn_at is null
+              and p.deleted_at is null and pa.withdrawn_at is null
               and (p.hidden_at is null or r.type in ('POST_HIDDEN', 'POST_RESTORED'))
               and (c.hidden_at is null or r.type in ('COMMENT_HIDDEN', 'COMMENT_RESTORED'))
             limit :maxCount
@@ -87,12 +91,14 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
     @Query(
         """
         select count(r) > 0 from Reaction r
+        join r.actor a
         join r.post p
         left join r.comment c
         where r.id = :reactionId
           and r.recipientId = :recipientId
           and r.canceled = false
-          and p.deletedAt is null
+          and a.withdrawnAt is null
+          and p.deletedAt is null and p.author.withdrawnAt is null
           and (p.hiddenAt is null or r.type in (POST_HIDDEN, POST_RESTORED))
           and (c.hiddenAt is null or r.type in (COMMENT_HIDDEN, COMMENT_RESTORED))
         """

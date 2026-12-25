@@ -39,6 +39,11 @@ class User(
     var lastSeenReactionId: Long = 0
         protected set
 
+    // 탈퇴와 복구는 같은 요청이 겹쳐도 한 번만 되도록 UserRepository의 조건부 수정으로만 바꾸고, 여기서는 읽기만 합니다.
+    @Column(insertable = false, updatable = false)
+    var withdrawnAt: Instant? = null
+        protected set
+
     fun changeNickname(newNickname: String) {
         nickname = newNickname
         hasTemporaryNickname = false

@@ -31,7 +31,7 @@ class PostService(
     @Transactional
     fun create(userId: Long, request: PostRequest): PostDetailResponse {
         // 같은 사람이 동시에 여러 번 보내도 한도를 넘지 않게 사용자 줄을 잠근 뒤 셉니다.
-        val author = userRepository.findByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+        val author = userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
         if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
         val now = clock.instant()
         val since = now.minus(POST_LIMIT_WINDOW)
@@ -55,7 +55,7 @@ class PostService(
     @Transactional
     fun edit(userId: Long, postId: Long, request: PostRequest): PostDetailResponse {
         checkChangeRateLimit(userId)
-        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
         // 같은 글을 동시에 고쳐도 입문 자료·빠지는 포인트 줄이 섞이지 않게 글 줄을 잠근 뒤 바꿉니다.
         val post = postRepository.findWithHiddenByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         checkMine(post, userId)
@@ -76,7 +76,7 @@ class PostService(
     @Transactional
     fun delete(userId: Long, postId: Long) {
         checkChangeRateLimit(userId)
-        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
         val post = postRepository.findWithHiddenByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         checkMine(post, userId)
         post.delete(clock.instant())
@@ -96,8 +96,8 @@ class PostService(
     @Transactional(readOnly = true)
     fun getMyPage(userId: Long, cursor: String?, size: Int): PostListResponse {
         val cursorId = CursorParser.parseId(cursor)
-        // 토큰은 맞지만 사용자가 없으면(지워진 계정) 내 정보와 같이 로그인부터 다시 하게 합니다.
-        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        // 토큰은 맞지만 사용자가 없으면(지워지거나 탈퇴한 계정) 내 정보와 같이 로그인부터 다시 하게 합니다.
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
         val posts = postRepository.findPageWithHiddenByAuthorId(userId, cursorId, Limit.of(fetchSizeOf(size)))
         return toListResponse(posts, size)
     }
@@ -106,7 +106,7 @@ class PostService(
     @Transactional(readOnly = true)
     fun getUserPage(authorId: Long, cursor: String?, size: Int): PostListResponse {
         val cursorId = CursorParser.parseId(cursor)
-        if (!postRepository.existsByAuthorIdAndDeletedAtIsNullAndHiddenAtIsNull(authorId)) {
+        if (!postRepository.existsVisibleByAuthorId(authorId)) {
             throw ApiException(ErrorCode.USER_NOT_FOUND)
         }
         val posts = postRepository.findPageByAuthorId(authorId, cursorId, Limit.of(fetchSizeOf(size)))

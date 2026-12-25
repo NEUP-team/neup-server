@@ -46,6 +46,7 @@ class ReactionService(
     @Transactional(readOnly = true)
     fun getPage(recipientId: Long, cursor: String?, size: Int): ReactionListResponse {
         val cursorId = CursorParser.parseId(cursor)
+        checkUserExists(recipientId)
         // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
         val fetchSize = size + 1
         val reactions = reactionRepository.findPage(recipientId, cursorId, Limit.of(fetchSize))
@@ -65,18 +66,24 @@ class ReactionService(
 
     @Transactional
     fun markSeen(recipientId: Long) {
-        if (!userRepository.existsById(recipientId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        checkUserExists(recipientId)
         val lastReactionId = reactionRepository.findMaxIdByRecipientId(recipientId) ?: return
         userRepository.raiseLastSeenReactionId(recipientId, lastReactionId)
     }
 
     @Transactional
     fun markRead(recipientId: Long, reactionId: Long) {
+        checkUserExists(recipientId)
         // 남이 받은 것은 없는 것과 같은 응답으로 있는지조차 알리지 않습니다.
         if (!reactionRepository.existsVisible(reactionId, recipientId)) {
             throw ApiException(ErrorCode.REACTION_NOT_FOUND)
         }
         reactionRepository.markRead(reactionId, recipientId, clock.instant())
+    }
+
+    // 토큰은 맞지만 사용자가 없으면(지워지거나 탈퇴한 계정) 로그인부터 다시 하게 합니다.
+    private fun checkUserExists(userId: Long) {
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
     }
 
     companion object {

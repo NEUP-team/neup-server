@@ -5,9 +5,9 @@ import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
 import com.neup.server.post.PostRepository
 import com.neup.server.reaction.ReactionService
+import com.neup.server.user.User
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
-import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -27,7 +27,7 @@ class ThanksService(
     @Transactional
     fun send(userId: Long, postId: Long): ThanksResponse {
         checkRateLimit(userId)
-        val user = userRepository.findByIdOrNull(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+        val user = lockUser(userId)
         if (user.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
         val authorId = findOthersPostAuthorId(userId, postId)
         val inserted = thanksRepository.insertIfAbsent(postId, userId, clock.instant())
@@ -41,7 +41,7 @@ class ThanksService(
     @Transactional
     fun cancel(userId: Long, postId: Long): ThanksResponse {
         checkRateLimit(userId)
-        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        lockUser(userId)
         findOthersPostAuthorId(userId, postId)
         val deleted = thanksRepository.deleteByPostIdAndUserId(postId, userId)
         if (deleted > 0) {
@@ -57,6 +57,10 @@ class ThanksService(
             throw ApiException(ErrorCode.TOO_MANY_REQUESTS)
         }
     }
+
+    // 탈퇴하면서 수를 빼는 동안 새로 보내거나 취소해 수가 어긋나지 않게 사용자 줄을 잠급니다.
+    private fun lockUser(userId: Long): User =
+        userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
 
     private fun findOthersPostAuthorId(userId: Long, postId: Long): Long {
         val authorId = postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)

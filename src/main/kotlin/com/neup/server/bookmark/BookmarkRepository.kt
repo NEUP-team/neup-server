@@ -14,7 +14,7 @@ interface BookmarkRepository : JpaRepository<Bookmark, Long> {
         """
         select count(b) from Bookmark b
         where b.userId = :userId
-          and b.post.deletedAt is null and b.post.hiddenAt is null
+          and b.post.deletedAt is null and b.post.hiddenAt is null and b.post.author.withdrawnAt is null
         """
     )
     fun countByUserId(userId: Long): Long
@@ -23,9 +23,9 @@ interface BookmarkRepository : JpaRepository<Bookmark, Long> {
         """
         select b from Bookmark b
         join fetch b.post p
-        join fetch p.author
+        join fetch p.author a
         where b.userId = :userId
-          and p.deletedAt is null and p.hiddenAt is null
+          and p.deletedAt is null and p.hiddenAt is null and a.withdrawnAt is null
           and (:cursor is null or b.id < :cursor)
         order by b.id desc
         """
