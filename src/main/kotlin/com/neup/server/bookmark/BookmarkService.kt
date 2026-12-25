@@ -63,9 +63,9 @@ class BookmarkService(
         }
     }
 
-    // 토큰은 맞지만 사용자가 없으면(지워진 계정) 로그인부터 다시 하게 합니다.
+    // 토큰은 맞지만 사용자가 없으면(지워지거나 탈퇴한 계정) 로그인부터 다시 하게 합니다.
     private fun checkUserExists(userId: Long) {
-        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
     }
 
     private fun checkOthersPost(userId: Long, postId: Long) {

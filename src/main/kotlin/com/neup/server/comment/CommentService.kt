@@ -33,7 +33,7 @@ class CommentService(
     fun create(userId: Long, postId: Long, request: CreateCommentRequest): CommentResponse {
         checkRateLimit(userId)
         // 같은 사람이 동시에 여러 번 보내도 한도를 넘지 않게 사용자 줄을 잠근 뒤 셉니다.
-        val author = userRepository.findByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+        val author = userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
         if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
         val postAuthorId = postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val now = clock.instant()
@@ -80,7 +80,8 @@ class CommentService(
     @Transactional
     fun delete(userId: Long, postId: Long, commentId: Long) {
         checkRateLimit(userId)
-        if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        // 탈퇴하면서 댓글 수를 빼는 동안 지워 두 번 빼지 않게 사용자 줄을 잠급니다.
+        userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
         postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val authorId = commentRepository.findAuthorIdByIdAndPostId(commentId, postId)
             ?: throw ApiException(ErrorCode.COMMENT_NOT_FOUND)

@@ -26,11 +26,20 @@ interface UserRepository : JpaRepository<User, Long> {
     @Query("select count(u) > 0 from User u where lower(u.nickname) = lower(:nickname) and u.id <> :userId")
     fun existsNicknameOfOtherUser(nickname: String, userId: Long): Boolean
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select u from User u where u.id = :userId")
-    fun findByIdForUpdate(userId: Long): User?
+    fun findByIdAndWithdrawnAtIsNull(userId: Long): User?
 
-    @Query("select u.lastSeenReactionId from User u where u.id = :userId")
+    fun existsByIdAndWithdrawnAtIsNull(userId: Long): Boolean
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :userId and u.withdrawnAt is null")
+    fun findActiveByIdForUpdate(userId: Long): User?
+
+    // 동시에 여러 번 탈퇴하거나 되돌려도 한 번만 성공하도록 실제로 바꾼 줄 수를 돌려줍니다.
+    @Modifying
+    @Query("update User u set u.withdrawnAt = :withdrawnAt where u.id = :userId and u.withdrawnAt is null")
+    fun withdraw(userId: Long, withdrawnAt: Instant): Int
+
+    @Query("select u.lastSeenReactionId from User u where u.id = :userId and u.withdrawnAt is null")
     fun findLastSeenReactionIdById(userId: Long): Long?
 
     // 늦게 도착한 봤음 처리가 더 앞의 값으로 되돌리지 않게 커질 때만 바꿉니다.

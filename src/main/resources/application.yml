@@ -61,6 +61,8 @@ neup:
     release: ${SENTRY_RELEASE:}
     max-same-errors-per-day: 10
     max-errors-per-day: 100
+  withdrawal:
+    max-withdrawals-per-minute: 3
   request:
     max-body-bytes: 65536
   post:
