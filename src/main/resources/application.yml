@@ -55,6 +55,12 @@ neup:
     secret: ${PROXY_SECRET:}
     public-url: ${neup.auth.front-url}
     required: ${PROXY_REQUIRED:false}
+  error-report:
+    dsn: ${SENTRY_DSN:}
+    environment: ${SENTRY_ENVIRONMENT:local}
+    release: ${SENTRY_RELEASE:}
+    max-same-errors-per-day: 10
+    max-errors-per-day: 100
   request:
     max-body-bytes: 65536
   post:

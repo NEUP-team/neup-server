@@ -6,6 +6,8 @@ set -euo pipefail
 
 readonly MAX_INSTANCES="${MAX_INSTANCES:-2}"
 readonly PROXY_REQUIRED="${PROXY_REQUIRED:-false}"
+readonly SENTRY_ENVIRONMENT="${SENTRY_ENVIRONMENT:-production}"
+readonly SENTRY_RELEASE="${IMAGE##*:}"
 
 readonly SERVICE=neup-server
 readonly REGION=asia-northeast3
@@ -18,6 +20,7 @@ readonly SECRET_NAMES=(
   KAKAO_CLIENT_ID KAKAO_CLIENT_SECRET
   AUTH_TOKEN_SECRET
   PROXY_SECRET
+  SENTRY_DSN
 )
 
 # 프록시만 받는 서버는 직접 온 확인 요청을 403으로 막습니다.
@@ -47,7 +50,7 @@ deploy_args=(
   --region="$REGION"
   --service-account="neup-server-runtime@$GCP_PROJECT_ID.iam.gserviceaccount.com"
   --set-secrets="$secrets"
-  --set-env-vars="FRONT_URL=$FRONT_URL,PROXY_REQUIRED=$PROXY_REQUIRED,SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=3"
+  --set-env-vars="FRONT_URL=$FRONT_URL,PROXY_REQUIRED=$PROXY_REQUIRED,SENTRY_ENVIRONMENT=$SENTRY_ENVIRONMENT,SENTRY_RELEASE=$SENTRY_RELEASE,SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=3"
   --min-instances=0
   --max-instances="$MAX_INSTANCES"
   --concurrency=40
