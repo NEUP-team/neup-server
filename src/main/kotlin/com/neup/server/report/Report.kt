@@ -40,6 +40,9 @@ class Report(
     val contentSnapshot: String,
 
     @Column(nullable = false, updatable = false)
+    val isCounted: Boolean,
+
+    @Column(nullable = false, updatable = false)
     val createdAt: Instant
 ) {
     @Id

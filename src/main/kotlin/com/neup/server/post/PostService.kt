@@ -57,8 +57,10 @@ class PostService(
         checkChangeRateLimit(userId)
         if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
         // 같은 글을 동시에 고쳐도 입문 자료·빠지는 포인트 줄이 섞이지 않게 글 줄을 잠근 뒤 바꿉니다.
-        val post = postRepository.findActiveByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
-        if (post.author.id != userId) throw ApiException(ErrorCode.FORBIDDEN)
+        val post = postRepository.findWithHiddenByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        checkMine(post, userId)
+        // 숨긴 뒤 내용을 바꾸면 운영자가 신고된 내용을 확인할 수 없으므로 되살릴 때까지 고치지 못하게 합니다.
+        if (post.hiddenAt != null) throw ApiException(ErrorCode.POST_HIDDEN)
         post.edit(
             subjectName = request.subjectName.trim(),
             category = request.category,
@@ -75,8 +77,8 @@ class PostService(
     fun delete(userId: Long, postId: Long) {
         checkChangeRateLimit(userId)
         if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
-        val post = postRepository.findActiveByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
-        if (post.author.id != userId) throw ApiException(ErrorCode.FORBIDDEN)
+        val post = postRepository.findWithHiddenByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        checkMine(post, userId)
         post.delete(clock.instant())
     }
 
@@ -96,22 +98,24 @@ class PostService(
         val cursorId = CursorParser.parseId(cursor)
         // 토큰은 맞지만 사용자가 없으면(지워진 계정) 내 정보와 같이 로그인부터 다시 하게 합니다.
         if (!userRepository.existsById(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
-        val posts = postRepository.findPageByAuthorId(userId, cursorId, Limit.of(fetchSizeOf(size)))
+        val posts = postRepository.findPageWithHiddenByAuthorId(userId, cursorId, Limit.of(fetchSizeOf(size)))
         return toListResponse(posts, size)
     }
 
-    // 소개한 사람 조회와 같은 기준으로, 지우지 않은 글이 없는 사람은 없는 사람과 같게 404로 답합니다.
+    // 소개한 사람 조회와 같은 기준으로, 보이는 글이 없는 사람은 없는 사람과 같게 404로 답합니다.
     @Transactional(readOnly = true)
     fun getUserPage(authorId: Long, cursor: String?, size: Int): PostListResponse {
         val cursorId = CursorParser.parseId(cursor)
-        if (!postRepository.existsByAuthorIdAndDeletedAtIsNull(authorId)) throw ApiException(ErrorCode.USER_NOT_FOUND)
+        if (!postRepository.existsByAuthorIdAndDeletedAtIsNullAndHiddenAtIsNull(authorId)) {
+            throw ApiException(ErrorCode.USER_NOT_FOUND)
+        }
         val posts = postRepository.findPageByAuthorId(authorId, cursorId, Limit.of(fetchSizeOf(size)))
         return toListResponse(posts, size)
     }
 
     @Transactional(readOnly = true)
     fun getDetail(postId: Long, viewerId: Long?): PostDetailResponse {
-        val post = postRepository.findActiveById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val post = postRepository.findVisibleById(postId, viewerId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val isThanked = viewerId != null && thanksRepository.existsById(ThanksId(postId, viewerId))
         val isBookmarked = viewerId != null && bookmarkRepository.existsByPostIdAndUserId(postId, viewerId)
         return PostDetailResponse.from(post, viewerId, isThanked, isBookmarked)
@@ -120,7 +124,7 @@ class PostService(
     @Transactional(readOnly = true)
     fun getRelatedPage(postId: Long, viewerId: Long?, cursor: String?, size: Int): PostListResponse {
         val relatedCursor = RelatedPostCursor.parse(cursor)
-        val post = postRepository.findActiveById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val post = postRepository.findVisibleById(postId, viewerId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val hooks = post.hooks.toSet()
         if (hooks.isEmpty()) return PostListResponse(emptyList(), null)
         val ranks = postRepository.findRelatedRanks(
@@ -151,6 +155,12 @@ class PostService(
         if (!rateLimiter.tryAcquire("POST_CHANGE:$userId", properties.maxChangesPerMinute)) {
             throw ApiException(ErrorCode.TOO_MANY_REQUESTS)
         }
+    }
+
+    // 남의 숨긴 글은 지운 글과 같은 응답으로, 숨겨졌다는 것을 알리지 않습니다.
+    private fun checkMine(post: Post, userId: Long) {
+        if (post.author.id == userId) return
+        throw ApiException(if (post.hiddenAt == null) ErrorCode.FORBIDDEN else ErrorCode.POST_NOT_FOUND)
     }
 
     // 한 개를 더 읽어 다음 페이지가 있는지 압니다.

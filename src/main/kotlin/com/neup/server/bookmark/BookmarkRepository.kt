@@ -10,7 +10,13 @@ interface BookmarkRepository : JpaRepository<Bookmark, Long> {
 
     fun existsByPostIdAndUserId(postId: Long, userId: Long): Boolean
 
-    @Query("select count(b) from Bookmark b where b.userId = :userId and b.post.deletedAt is null")
+    @Query(
+        """
+        select count(b) from Bookmark b
+        where b.userId = :userId
+          and b.post.deletedAt is null and b.post.hiddenAt is null
+        """
+    )
     fun countByUserId(userId: Long): Long
 
     @Query(
@@ -19,7 +25,7 @@ interface BookmarkRepository : JpaRepository<Bookmark, Long> {
         join fetch b.post p
         join fetch p.author
         where b.userId = :userId
-          and p.deletedAt is null
+          and p.deletedAt is null and p.hiddenAt is null
           and (:cursor is null or b.id < :cursor)
         order by b.id desc
         """

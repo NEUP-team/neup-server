@@ -76,6 +76,8 @@ neup:
   report:
     max-reports-per-minute: 10
     max-reports-per-day: 20
+    hide-threshold: 5
+    min-reporter-age: 24h
   rate-limit:
     auth-per-minute: 20
     write-per-minute: 30

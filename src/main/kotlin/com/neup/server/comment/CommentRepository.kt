@@ -1,7 +1,9 @@
 package com.neup.server.comment
 
+import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
@@ -15,18 +17,26 @@ interface CommentRepository : JpaRepository<Comment, Long> {
         select c from Comment c
         join fetch c.author
         where c.postId = :postId
+          and c.hiddenAt is null
           and (:cursor is null or c.id > :cursor)
         order by c.id asc
         """
     )
     fun findPage(postId: Long, cursor: Long?, limit: Limit): List<Comment>
 
-    fun findByIdAndPostId(commentId: Long, postId: Long): Comment?
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Comment c where c.id = :commentId and c.postId = :postId and c.hiddenAt is null")
+    fun findVisibleForUpdate(commentId: Long, postId: Long): Comment?
 
-    @Query("select c.author.id from Comment c where c.id = :commentId and c.postId = :postId")
+    @Query(
+        """
+        select c.author.id from Comment c
+        where c.id = :commentId and c.postId = :postId and c.hiddenAt is null
+        """
+    )
     fun findAuthorIdByIdAndPostId(commentId: Long, postId: Long): Long?
 
     @Modifying
-    @Query("delete from Comment c where c.id = :commentId and c.author.id = :authorId")
+    @Query("delete from Comment c where c.id = :commentId and c.author.id = :authorId and c.hiddenAt is null")
     fun deleteByIdAndAuthorId(commentId: Long, authorId: Long): Int
 }

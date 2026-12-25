@@ -36,11 +36,12 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
         """
         select r from Reaction r
         join fetch r.actor
-        join fetch r.post
-        left join fetch r.comment
+        join fetch r.post p
+        left join fetch r.comment c
         where r.recipientId = :recipientId
           and r.canceled = false
-          and r.post.deletedAt is null
+          and p.deletedAt is null and p.hiddenAt is null
+          and c.hiddenAt is null
           and (:cursor is null or r.id < :cursor)
         order by r.id desc
         """
@@ -53,10 +54,12 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
         select count(*) from (
             select 1 from reactions r
             join posts p on p.id = r.post_id
+            left join post_comments c on c.id = r.comment_id
             where r.recipient_id = :recipientId
               and r.id > :lastSeenId
               and r.canceled = false
-              and p.deleted_at is null
+              and p.deleted_at is null and p.hidden_at is null
+              and c.hidden_at is null
             limit :maxCount
         ) unseen
         """,
@@ -75,10 +78,21 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
           and r.recipientId = :recipientId
           and r.canceled = false
           and r.readAt is null
-          and r.post.id in (select p.id from Post p where p.deletedAt is null)
         """
     )
     fun markRead(reactionId: Long, recipientId: Long, readAt: Instant): Int
 
-    fun existsByIdAndRecipientIdAndCanceledFalseAndPostDeletedAtIsNull(id: Long, recipientId: Long): Boolean
+    @Query(
+        """
+        select count(r) > 0 from Reaction r
+        join r.post p
+        left join r.comment c
+        where r.id = :reactionId
+          and r.recipientId = :recipientId
+          and r.canceled = false
+          and p.deletedAt is null and p.hiddenAt is null
+          and c.hiddenAt is null
+        """
+    )
+    fun existsVisible(reactionId: Long, recipientId: Long): Boolean
 }
