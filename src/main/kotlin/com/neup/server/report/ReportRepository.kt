@@ -23,11 +23,11 @@ interface ReportRepository : JpaRepository<Report, Long> {
         value = """
         insert into reports (
             reporter_id, target_type, post_id, comment_id, target_user_id,
-            reason, detail, content_snapshot, created_at
+            reason, detail, content_snapshot, is_counted, created_at
         )
         values (
             :reporterId, :targetType, :postId, cast(:commentId as bigint), cast(:targetUserId as bigint),
-            :reason, cast(:detail as varchar), :contentSnapshot, :createdAt
+            :reason, cast(:detail as varchar), :contentSnapshot, :isCounted, :createdAt
         )
         on conflict do nothing
         """,
@@ -42,6 +42,27 @@ interface ReportRepository : JpaRepository<Report, Long> {
         reason: String,
         detail: String?,
         contentSnapshot: String,
+        isCounted: Boolean,
         createdAt: Instant
     ): Int
+
+    // 되살린 글이 이미 확인한 신고 때문에 바로 다시 숨겨지지 않게, 마지막으로 결정한 뒤의 신고만 셉니다.
+    @Query(
+        """
+        select new com.neup.server.report.ReportReasonCount(r.reason, count(r))
+        from Report r
+        where r.targetType = :targetType
+          and r.postId = :postId
+          and (:commentId is null or r.commentId = :commentId)
+          and r.isCounted = true
+          and r.createdAt > :after
+        group by r.reason
+        """
+    )
+    fun countReasons(
+        targetType: ReportTargetType,
+        postId: Long,
+        commentId: Long?,
+        after: Instant
+    ): List<ReportReasonCount>
 }

@@ -107,6 +107,7 @@ class ReportServiceTest(
             reason = ReportReason.SPAM,
             detail = null,
             contentSnapshot = "내용",
+            isCounted = false,
             createdAt = createdAt
         )
         reportRepository.save(report)

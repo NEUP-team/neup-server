@@ -16,6 +16,7 @@ data class PostDetailResponse(
     val isBookmarked: Boolean,
     val isMine: Boolean,
     val commentCount: Int,
+    val isHidden: Boolean,
     val createdAt: Instant
 ) {
     companion object {
@@ -38,6 +39,7 @@ data class PostDetailResponse(
                 isBookmarked = isBookmarked,
                 isMine = post.author.id == viewerId,
                 commentCount = post.commentCount,
+                isHidden = post.hiddenAt != null,
                 createdAt = post.createdAt
             )
         }

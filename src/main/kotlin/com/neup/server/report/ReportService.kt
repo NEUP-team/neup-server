@@ -4,14 +4,17 @@ import com.neup.server.comment.CommentRepository
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
+import com.neup.server.moderation.ContentHider
 import com.neup.server.post.Post
 import com.neup.server.post.PostRepository
+import com.neup.server.user.User
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 @Service
 @EnableConfigurationProperties(ReportProperties::class)
@@ -20,6 +23,7 @@ class ReportService(
     private val postRepository: PostRepository,
     private val commentRepository: CommentRepository,
     private val userRepository: UserRepository,
+    private val contentHider: ContentHider,
     private val rateLimiter: RateLimiter,
     private val properties: ReportProperties,
     private val clock: Clock
@@ -28,31 +32,30 @@ class ReportService(
     @Transactional
     fun reportPost(userId: Long, postId: Long, request: ReportRequest) {
         checkRateLimit(userId)
-        lockReporter(userId)
-        val post = postRepository.findActiveById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val reporter = lockReporter(userId)
+        // 동시에 들어온 신고가 서로를 세지 못해 숨김을 놓치지 않게 글 줄을 잠근 뒤 저장하고 셉니다.
+        val post = postRepository.findActiveByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val postAuthorId = post.author.id
         if (postAuthorId == userId) throw ApiException(ErrorCode.CANNOT_REPORT_OWN_POST)
         if (reportRepository.existsByReporterIdAndTargetTypeAndPostId(userId, ReportTargetType.POST, postId)) return
         checkDailyLimit(userId)
-        reportRepository.insertIfAbsent(
-            reporterId = userId,
-            targetType = ReportTargetType.POST.name,
+        saveAndHideIfReached(
+            reporter = reporter,
+            targetType = ReportTargetType.POST,
             postId = postId,
             commentId = null,
             targetUserId = postAuthorId,
-            reason = request.reason.name,
-            detail = normalizeDetail(request.detail),
-            contentSnapshot = postSnapshot(post),
-            createdAt = clock.instant()
+            request = request,
+            contentSnapshot = postSnapshot(post)
         )
     }
 
     @Transactional
     fun reportComment(userId: Long, postId: Long, commentId: Long, request: ReportRequest) {
         checkRateLimit(userId)
-        lockReporter(userId)
+        val reporter = lockReporter(userId)
         postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
-        val comment = commentRepository.findByIdAndPostId(commentId, postId)
+        val comment = commentRepository.findVisibleForUpdate(commentId, postId)
             ?: throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
         val commentAuthorId = comment.author.id
         if (commentAuthorId == userId) throw ApiException(ErrorCode.CANNOT_REPORT_OWN_COMMENT)
@@ -60,16 +63,56 @@ class ReportService(
             return
         }
         checkDailyLimit(userId)
-        reportRepository.insertIfAbsent(
-            reporterId = userId,
-            targetType = ReportTargetType.COMMENT.name,
+        saveAndHideIfReached(
+            reporter = reporter,
+            targetType = ReportTargetType.COMMENT,
             postId = postId,
             commentId = commentId,
             targetUserId = commentAuthorId,
+            request = request,
+            contentSnapshot = comment.content
+        )
+    }
+
+    private fun saveAndHideIfReached(
+        reporter: User,
+        targetType: ReportTargetType,
+        postId: Long,
+        commentId: Long?,
+        targetUserId: Long,
+        request: ReportRequest,
+        contentSnapshot: String
+    ) {
+        val now = clock.instant()
+        // 새 계정을 여러 개 만들어 남의 글을 바로 내리지 못하게, 가입한 지 얼마 안 된 계정의 신고는 저장만 합니다.
+        val isCounted = !reporter.createdAt.isAfter(now.minus(properties.minReporterAge))
+        val inserted = reportRepository.insertIfAbsent(
+            reporterId = reporter.id,
+            targetType = targetType.name,
+            postId = postId,
+            commentId = commentId,
+            targetUserId = targetUserId,
             reason = request.reason.name,
             detail = normalizeDetail(request.detail),
-            contentSnapshot = comment.content,
-            createdAt = clock.instant()
+            contentSnapshot = contentSnapshot,
+            isCounted = isCounted,
+            createdAt = now
+        )
+        if (inserted == 0 || !isCounted) return
+        val lastDecidedAt = contentHider.findLastDecidedAt(postId, commentId) ?: Instant.EPOCH
+        val reasonCounts = reportRepository.countReasons(targetType, postId, commentId, lastDecidedAt)
+        val reportCount = reasonCounts.sumOf { it.count }.toInt()
+        if (reportCount < properties.hideThreshold) return
+        val reportReasons = reasonCounts.sortedByDescending { it.count }
+            .joinToString(", ") { "${it.reason} ${it.count}" }
+        contentHider.hide(
+            targetType = targetType,
+            postId = postId,
+            commentId = commentId,
+            targetUserId = targetUserId,
+            reportCount = reportCount,
+            reportReasons = reportReasons,
+            contentSnapshot = contentSnapshot
         )
     }
 
@@ -80,9 +123,8 @@ class ReportService(
     }
 
     // 같은 사람이 동시에 여러 번 보내도 하루 한도를 넘지 않게 사용자 줄을 잠근 뒤 셉니다.
-    private fun lockReporter(userId: Long) {
+    private fun lockReporter(userId: Long): User =
         userRepository.findByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
-    }
 
     private fun checkDailyLimit(userId: Long) {
         val since = clock.instant().minus(REPORT_LIMIT_WINDOW)

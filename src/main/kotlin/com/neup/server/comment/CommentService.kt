@@ -57,7 +57,8 @@ class CommentService(
     @Transactional(readOnly = true)
     fun getPage(postId: Long, viewerId: Long?, cursor: String?, size: Int): CommentListResponse {
         val cursorId = CursorParser.parseId(cursor)
-        val postAuthorId = postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val post = postRepository.findVisibleById(postId, viewerId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val postAuthorId = post.author.id
         // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
         val fetchSize = size + 1
         val comments = commentRepository.findPage(postId, cursorId, Limit.of(fetchSize))

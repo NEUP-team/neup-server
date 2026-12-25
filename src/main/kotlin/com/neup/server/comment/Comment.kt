@@ -31,4 +31,9 @@ class Comment(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0
+
+    // hidden_contents의 상태가 바뀔 때 DB 트리거가 채우고 비우므로 코드에서는 읽기만 합니다.
+    @Column(insertable = false, updatable = false)
+    var hiddenAt: Instant? = null
+        protected set
 }

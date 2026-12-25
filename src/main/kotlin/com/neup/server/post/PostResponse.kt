@@ -10,6 +10,7 @@ data class PostResponse(
     val reason: String,
     val hooks: List<PostHook>,
     val thanksCount: Int,
+    val isHidden: Boolean,
     val createdAt: Instant
 ) {
     companion object {
@@ -22,6 +23,7 @@ data class PostResponse(
                 reason = post.reason,
                 hooks = post.hooks.sorted(),
                 thanksCount = post.thanksCount,
+                isHidden = post.hiddenAt != null,
                 createdAt = post.createdAt
             )
     }

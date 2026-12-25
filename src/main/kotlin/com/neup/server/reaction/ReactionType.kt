@@ -2,5 +2,9 @@ package com.neup.server.reaction
 
 enum class ReactionType {
     THANKS,
-    COMMENT
+    COMMENT,
+    POST_HIDDEN,
+    POST_RESTORED,
+    COMMENT_HIDDEN,
+    COMMENT_RESTORED
 }
