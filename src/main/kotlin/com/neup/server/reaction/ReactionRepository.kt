@@ -40,8 +40,9 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
         left join fetch r.comment c
         where r.recipientId = :recipientId
           and r.canceled = false
-          and p.deletedAt is null and p.hiddenAt is null
-          and c.hiddenAt is null
+          and p.deletedAt is null
+          and (p.hiddenAt is null or r.type in (POST_HIDDEN, POST_RESTORED))
+          and (c.hiddenAt is null or r.type in (COMMENT_HIDDEN, COMMENT_RESTORED))
           and (:cursor is null or r.id < :cursor)
         order by r.id desc
         """
@@ -58,8 +59,9 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
             where r.recipient_id = :recipientId
               and r.id > :lastSeenId
               and r.canceled = false
-              and p.deleted_at is null and p.hidden_at is null
-              and c.hidden_at is null
+              and p.deleted_at is null
+              and (p.hidden_at is null or r.type in ('POST_HIDDEN', 'POST_RESTORED'))
+              and (c.hidden_at is null or r.type in ('COMMENT_HIDDEN', 'COMMENT_RESTORED'))
             limit :maxCount
         ) unseen
         """,
@@ -90,8 +92,9 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
         where r.id = :reactionId
           and r.recipientId = :recipientId
           and r.canceled = false
-          and p.deletedAt is null and p.hiddenAt is null
-          and c.hiddenAt is null
+          and p.deletedAt is null
+          and (p.hiddenAt is null or r.type in (POST_HIDDEN, POST_RESTORED))
+          and (c.hiddenAt is null or r.type in (COMMENT_HIDDEN, COMMENT_RESTORED))
         """
     )
     fun existsVisible(reactionId: Long, recipientId: Long): Boolean

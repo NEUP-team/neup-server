@@ -268,6 +268,57 @@ class AutoHideTest(
         assertEquals(1, commentCountOf(postId))
     }
 
+    @Test
+    fun `글을 숨기고 되살리면 쓴 사람의 새 소식에 알리고 신고한 사람은 알리지 않는다`() {
+        val authorId = users.newAuthorId()
+        val postId = actions.createPostId(authorId)
+
+        hidePost(postId)
+
+        actions.getReactions(authorId).andExpect {
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].type") { value("POST_HIDDEN") }
+            jsonPath("$.items[0].postId") { value(postId) }
+            jsonPath("$.items[0].subjectName") { value("뜨개질") }
+            jsonPath("$.items[0].author.id") { value(authorId) }
+            jsonPath("$.items[0].content") { value(null) }
+        }
+        getAs("/api/v1/users/me/reactions/unseen-count", authorId).andExpect { jsonPath("$.count") { value(1) } }
+        val reactionId = actions.reactionIds(authorId).single()
+        mockMvc.post("/api/v1/users/me/reactions/$reactionId/read") { users.bearer(this, authorId) }.andExpect {
+            status { isNoContent() }
+        }
+
+        changeStatus(postId, null, "REMOVED")
+        assertEquals(1, actions.reactionIds(authorId).size)
+        changeStatus(postId, null, "RESTORED")
+        actions.getReactions(authorId).andExpect {
+            jsonPath("$.items.length()") { value(2) }
+            jsonPath("$.items[0].type") { value("POST_RESTORED") }
+        }
+    }
+
+    @Test
+    fun `댓글을 숨기고 되살리면 댓글을 쓴 사람에게 알리고 글이 숨겨지면 그 알림은 보이지 않는다`() {
+        val commenterId = users.newAuthorId()
+        val postId = actions.createPostId(users.newAuthorId())
+        val commentId = actions.createCommentId(postId, commenterId, "숨길 댓글")
+
+        hideComment(postId, commentId)
+
+        actions.getReactions(commenterId).andExpect {
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].type") { value("COMMENT_HIDDEN") }
+            jsonPath("$.items[0].content") { value("숨길 댓글") }
+        }
+        changeStatus(postId, commentId, "RESTORED")
+        assertEquals(2, actions.reactionIds(commenterId).size)
+
+        hidePost(postId)
+        assertEquals(0, actions.reactionIds(commenterId).size)
+        getAs("/api/v1/users/me/reactions/unseen-count", commenterId).andExpect { jsonPath("$.count") { value(0) } }
+    }
+
     private fun editPost(postId: Long, userId: Long): ResultActionsDsl =
         mockMvc.put("/api/v1/posts/$postId") {
             users.bearer(this, userId)
