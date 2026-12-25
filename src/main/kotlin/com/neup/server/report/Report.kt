@@ -13,8 +13,8 @@ import java.time.Instant
 @Entity
 @Table(name = "reports")
 class Report(
-    @Column(nullable = false, updatable = false)
-    val reporterId: Long,
+    @Column(updatable = false)
+    val reporterId: Long?,
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, updatable = false)

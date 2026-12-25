@@ -6,6 +6,7 @@ import com.neup.server.common.ErrorCode
 import com.neup.server.post.PostHook
 import com.neup.server.post.PostHookCount
 import com.neup.server.post.PostRepository
+import com.neup.server.purge.PurgeService
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -17,16 +18,21 @@ class UserService(
     private val postRepository: PostRepository,
     private val bookmarkRepository: BookmarkRepository,
     private val withdrawalService: WithdrawalService,
+    private val purgeService: PurgeService,
     private val randomNicknameGenerator: RandomNicknameGenerator,
     private val clock: Clock
 ) {
 
-    @Transactional
+    @Transactional(timeout = LOGIN_TIMEOUT_SECONDS)
     fun findOrCreate(provider: AuthProvider, providerUserId: String): Long {
         val existing = userRepository.findByProviderAndProviderUserId(provider, providerUserId)
             ?: return create(provider, providerUserId)
-        // 탈퇴한 사람이 다시 로그인하면 되돌립니다. 완전히 지우기 전까지는 같은 계정으로 새로 가입할 수 없습니다.
-        if (existing.withdrawnAt != null) withdrawalService.restore(existing.id)
+        if (existing.withdrawnAt == null) return existing.id
+        // 정리 작업이 아직 돌지 않았어도 기한이 지난 계정은 되돌리지 않고, 지운 뒤 새 계정으로 시작하게 합니다.
+        if (purgeService.purgeUserIfExpired(existing.id)) return create(provider, providerUserId)
+        withdrawalService.restore(existing.id)
+        // 되돌리려고 기다리는 동안 정리 작업이 먼저 지웠으면 새 계정을 만듭니다.
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(existing.id)) return create(provider, providerUserId)
         return existing.id
     }
 
@@ -95,6 +101,7 @@ class UserService(
         userRepository.findByIdAndWithdrawnAtIsNull(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
 
     companion object {
+        private const val LOGIN_TIMEOUT_SECONDS = 10
         private const val MAX_NICKNAME_ATTEMPTS = 10
         private const val MAX_TOP_HOOKS = 3
         private val TOP_HOOK_ORDER = compareByDescending<PostHookCount> { it.postCount }

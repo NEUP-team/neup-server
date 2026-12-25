@@ -63,6 +63,10 @@ neup:
     max-errors-per-day: 100
   withdrawal:
     max-withdrawals-per-minute: 3
+  purge:
+    enabled: ${PURGE_ENABLED:false}
+    withdrawn-user-retention: 7d
+    deleted-post-retention: 30d
   request:
     max-body-bytes: 65536
   post:
