@@ -2,6 +2,7 @@ package com.neup.server.user
 
 import com.neup.server.auth.RefreshTokenCookie
 import com.neup.server.auth.userId
+import com.neup.server.moderation.ContentChecker
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController
 class UserController(
     private val userService: UserService,
     private val withdrawalService: WithdrawalService,
+    private val contentChecker: ContentChecker,
     private val refreshTokenCookie: RefreshTokenCookie
 ) {
 
@@ -37,7 +39,10 @@ class UserController(
     fun updateMe(
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestBody request: UpdateNicknameRequest
-    ): UserResponse = userService.changeNickname(jwt.userId(), request.nickname)
+    ): UserResponse {
+        contentChecker.checkNickname(jwt.userId(), request.nickname)
+        return userService.changeNickname(jwt.userId(), request.nickname)
+    }
 
     @DeleteMapping("/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)

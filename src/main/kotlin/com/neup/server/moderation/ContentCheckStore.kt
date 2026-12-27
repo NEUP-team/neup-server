@@ -1,0 +1,59 @@
+package com.neup.server.moderation
+
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
+
+// 막은 뒤 예외를 던져도 기록과 센 양이 남고, Google을 기다리는 동안 DB 연결을 잡고 있지 않게 하나씩 짧게 저장합니다.
+@Service
+class ContentCheckStore(
+    private val contentCheckRepository: ContentCheckRepository,
+    private val properties: ContentCheckProperties,
+    private val clock: Clock
+) {
+
+    @Transactional(timeout = TIMEOUT_SECONDS)
+    fun tryUseUserUnits(userId: Long, units: Int): Boolean =
+        contentCheckRepository.addUserUnits(userId, today(), units, properties.maxUnitsPerUserPerDay) > 0
+
+    @Transactional(timeout = TIMEOUT_SECONDS)
+    fun tryUseGoogleUnits(units: Int): Boolean =
+        contentCheckRepository.addGoogleUnits(today(), units, properties.google.maxUnitsPerDay) > 0
+
+    @Transactional(timeout = TIMEOUT_SECONDS)
+    fun saveBlocked(userId: Long, target: CheckTarget, reasons: List<String>, content: String) {
+        contentCheckRepository.insertBlocked(userId, target.name, toColumn(reasons), content, clock.instant())
+    }
+
+    // 글이나 댓글을 저장하는 트랜잭션에 함께 넣어, 확인 목록에 빠진 채 올라가는 일이 없게 합니다.
+    @Transactional
+    fun saveFlag(target: CheckTarget, postId: Long, commentId: Long?, flag: ContentFlag) {
+        contentCheckRepository.flag(
+            targetType = target.name,
+            postId = postId,
+            commentId = commentId,
+            isFullyChecked = flag.isFullyChecked,
+            reasons = toColumn(flag.reasons),
+            contentSnapshot = flag.content,
+            createdAt = clock.instant()
+        )
+    }
+
+    @Transactional(timeout = TIMEOUT_SECONDS)
+    fun deleteExpired() {
+        contentCheckRepository.deleteBlockedBefore(clock.instant().minus(properties.blockedContentRetention))
+        contentCheckRepository.deleteUserUsagesBefore(today())
+    }
+
+    private fun toColumn(reasons: List<String>): String = reasons.joinToString(", ").take(MAX_REASONS_LENGTH)
+
+    private fun today(): LocalDate = LocalDate.ofInstant(clock.instant(), KOREA)
+
+    companion object {
+        private const val TIMEOUT_SECONDS = 3
+        private const val MAX_REASONS_LENGTH = 500
+        private val KOREA = ZoneId.of("Asia/Seoul")
+    }
+}

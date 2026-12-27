@@ -4,10 +4,14 @@ import com.neup.server.common.ApiException
 import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
+import com.neup.server.moderation.CheckTarget
+import com.neup.server.moderation.CheckedContent
+import com.neup.server.moderation.ContentCheckStore
 import com.neup.server.post.PostRepository
 import com.neup.server.reaction.ReactionService
 import com.neup.server.thanks.ThanksId
 import com.neup.server.thanks.ThanksRepository
+import com.neup.server.user.User
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.data.domain.Limit
@@ -24,30 +28,38 @@ class CommentService(
     private val userRepository: UserRepository,
     private val thanksRepository: ThanksRepository,
     private val reactionService: ReactionService,
+    private val contentCheckStore: ContentCheckStore,
     private val rateLimiter: RateLimiter,
     private val properties: CommentProperties,
     private val clock: Clock
 ) {
 
-    @Transactional
-    fun create(userId: Long, postId: Long, request: CreateCommentRequest): CommentResponse {
+    // 어차피 저장하지 못할 댓글로 검사 한도와 비용을 쓰지 않게 먼저 확인합니다. 저장할 때 잠그고 다시 확인합니다.
+    @Transactional(readOnly = true)
+    fun checkCanCreate(userId: Long, postId: Long) {
         checkRateLimit(userId)
+        val author = userRepository.findByIdAndWithdrawnAtIsNull(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+        checkAuthor(author, postId)
+    }
+
+    @Transactional
+    fun create(
+        userId: Long,
+        postId: Long,
+        request: CreateCommentRequest,
+        checked: CheckedContent
+    ): CommentResponse {
         // 같은 사람이 동시에 여러 번 보내도 한도를 넘지 않게 사용자 줄을 잠근 뒤 셉니다.
         val author = userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
-        if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
-        val postAuthorId = postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
-        val now = clock.instant()
-        val since = now.minus(COMMENT_LIMIT_WINDOW)
-        if (commentRepository.countByAuthorIdAndCreatedAtAfter(userId, since) >= properties.maxCommentsPerHour) {
-            throw ApiException(ErrorCode.TOO_MANY_REQUESTS)
-        }
+        val postAuthorId = checkAuthor(author, postId)
         val comment = Comment(
             postId = postId,
             author = author,
             content = request.content.trim(),
-            createdAt = now
+            createdAt = clock.instant()
         )
         val savedComment = commentRepository.save(comment)
+        checked.flag?.let { contentCheckStore.saveFlag(CheckTarget.COMMENT, postId, savedComment.id, it) }
         postRepository.addCommentCount(postId, 1)
         reactionService.recordComment(postAuthorId, savedComment)
         val hasSentThanks = thanksRepository.existsById(ThanksId(postId, userId))
@@ -90,6 +102,16 @@ class CommentService(
         val deleted = commentRepository.deleteByIdAndAuthorId(commentId, userId)
         if (deleted == 0) throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
         postRepository.addCommentCount(postId, -1)
+    }
+
+    private fun checkAuthor(author: User, postId: Long): Long {
+        if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
+        val postAuthorId = postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val since = clock.instant().minus(COMMENT_LIMIT_WINDOW)
+        if (commentRepository.countByAuthorIdAndCreatedAtAfter(author.id, since) >= properties.maxCommentsPerHour) {
+            throw ApiException(ErrorCode.TOO_MANY_REQUESTS)
+        }
+        return postAuthorId
     }
 
     // 쓰기·지우기를 번갈아 보내 글쓴이의 새 소식을 도배하지 못하게 사용자 단위로 더 엄격히 막습니다.

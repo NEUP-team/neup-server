@@ -19,7 +19,10 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/api/v1/posts/{postId}/comments")
-class CommentController(private val commentService: CommentService) {
+class CommentController(
+    private val commentService: CommentService,
+    private val commentWriteService: CommentWriteService
+) {
 
     @GetMapping
     fun getComments(
@@ -35,7 +38,7 @@ class CommentController(private val commentService: CommentService) {
         @PathVariable postId: Long,
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestBody request: CreateCommentRequest
-    ): CommentResponse = commentService.create(jwt.userId(), postId, request)
+    ): CommentResponse = commentWriteService.create(jwt.userId(), postId, request)
 
     @DeleteMapping("/{commentId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

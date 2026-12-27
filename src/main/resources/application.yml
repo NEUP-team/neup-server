@@ -84,6 +84,17 @@ neup:
     max-reports-per-day: 20
     hide-threshold: 5
     min-reporter-age: 24h
+  content-check:
+    max-units-per-user-per-day: 100
+    word-refresh-interval: 1m
+    blocked-content-retention: 30d
+    google:
+      enabled: ${GOOGLE_CHECK_ENABLED:false}
+      url: https://us-language.googleapis.com/v2/documents:moderateText
+      token-url: http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token
+      max-units-per-day: ${GOOGLE_CHECK_MAX_UNITS_PER_DAY:1500}
+      connect-timeout: 1s
+      read-timeout: 2s
   rate-limit:
     auth-per-minute: 20
     write-per-minute: 30

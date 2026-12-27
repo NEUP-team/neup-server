@@ -3,6 +3,8 @@ neup:
     auth-per-minute: 10000
     write-per-minute: 10000
     read-per-minute: 10000
+  content-check:
+    word-refresh-interval: 0s
   auth:
     front-url: http://localhost:8080
     token-secret: test-token-secret-at-least-32-bytes-long
