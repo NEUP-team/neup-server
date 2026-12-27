@@ -41,4 +41,5 @@ jobs:
           FRONT_URL: ${{ secrets.DEV_FRONT_URL }}
           MAX_INSTANCES: 1
           PROXY_REQUIRED: true
+          PURGE_ENABLED: true
           SENTRY_ENVIRONMENT: development
