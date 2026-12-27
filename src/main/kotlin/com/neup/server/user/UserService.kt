@@ -24,16 +24,16 @@ class UserService(
 ) {
 
     @Transactional(timeout = LOGIN_TIMEOUT_SECONDS)
-    fun findOrCreate(provider: AuthProvider, providerUserId: String): Long {
+    fun findOrCreate(provider: AuthProvider, providerUserId: String): LoginUser {
         val existing = userRepository.findByProviderAndProviderUserId(provider, providerUserId)
             ?: return create(provider, providerUserId)
-        if (existing.withdrawnAt == null) return existing.id
+        if (existing.withdrawnAt == null) return LoginUser(existing.id, isRestored = false)
         // 정리 작업이 아직 돌지 않았어도 기한이 지난 계정은 되돌리지 않고, 지운 뒤 새 계정으로 시작하게 합니다.
         if (purgeService.purgeUserIfExpired(existing.id)) return create(provider, providerUserId)
         withdrawalService.restore(existing.id)
         // 되돌리려고 기다리는 동안 정리 작업이 먼저 지웠으면 새 계정을 만듭니다.
         if (!userRepository.existsByIdAndWithdrawnAtIsNull(existing.id)) return create(provider, providerUserId)
-        return existing.id
+        return LoginUser(existing.id, isRestored = true)
     }
 
     @Transactional(readOnly = true)
@@ -75,7 +75,7 @@ class UserService(
         return UserResponse.from(user)
     }
 
-    private fun create(provider: AuthProvider, providerUserId: String): Long {
+    private fun create(provider: AuthProvider, providerUserId: String): LoginUser {
         repeat(MAX_NICKNAME_ATTEMPTS) {
             userRepository.insertWithTemporaryNickname(
                 provider = provider.name,
@@ -85,7 +85,7 @@ class UserService(
             )
             // 저장하지 못했어도 같은 계정이 동시에 가입했으면 그 사용자를 찾고, 닉네임만 겹쳤으면 다시 만듭니다.
             val user = userRepository.findByProviderAndProviderUserId(provider, providerUserId)
-            if (user != null) return user.id
+            if (user != null) return LoginUser(user.id, isRestored = false)
         }
         throw IllegalStateException("겹치지 않는 임의 닉네임을 만들지 못했습니다.")
     }

@@ -20,7 +20,7 @@ class PostTestUsers(
     private val accessTokenProvider: AccessTokenProvider
 ) {
 
-    fun newUserId(): Long = userService.findOrCreate(AuthProvider.KAKAO, UUID.randomUUID().toString())
+    fun newUserId(): Long = userService.findOrCreate(AuthProvider.KAKAO, UUID.randomUUID().toString()).id
 
     // 임의 닉네임이 생기기 전에 가입해 닉네임이 없는 계정입니다.
     fun newUserIdWithoutNickname(userRepository: UserRepository): Long =

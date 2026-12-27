@@ -116,7 +116,7 @@ class ReportServiceTest(
     private fun reportsOf(reporterId: Long): List<Report> =
         reportRepository.findAll().filter { report -> report.reporterId == reporterId }
 
-    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
 
     private fun newPostId(authorId: Long): Long {
         val author = userRepository.findByIdOrNull(authorId) ?: error("작성자를 찾지 못함")

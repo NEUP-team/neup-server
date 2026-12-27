@@ -93,7 +93,7 @@ class CleanupTimeoutTest(
     }
 
     private fun insertExpiredToken(): String {
-        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
         val tokenHash = TokenHasher.hash(TokenHasher.newToken())
         jdbcTemplate.update(
             """

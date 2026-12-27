@@ -70,7 +70,7 @@ class ReactionServiceTest(
     }
 
     private fun newUserIdWithNickname(): Long {
-        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
         val nickname = "r" + UUID.randomUUID().toString().replace("-", "").take(10)
         userService.changeNickname(userId, nickname)
         return userId

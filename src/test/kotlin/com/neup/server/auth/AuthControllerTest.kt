@@ -172,7 +172,7 @@ class AuthControllerTest(
         }
     }
 
-    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
 
     private fun refreshCookie(value: String) = Cookie(RefreshTokenCookie.NAME, value)
 

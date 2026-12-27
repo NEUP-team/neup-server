@@ -6,6 +6,7 @@ import com.neup.server.auth.AuthService
 import com.neup.server.post.PostTestUsers
 import com.neup.server.reaction.ReactionTestActions
 import com.neup.server.user.AuthProvider
+import com.neup.server.user.LoginUser
 import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
 import com.neup.server.user.WithdrawalService
@@ -178,34 +179,35 @@ class PurgeTest(
     @Test
     fun `7일이 지난 뒤 로그인하면 되돌리지 않고 새 계정으로 시작한다`() {
         val providerUserId = UUID.randomUUID().toString()
-        val leaverId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+        val leaverId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
         val nickname = "n" + UUID.randomUUID().toString().replace("-", "").take(10)
         userService.changeNickname(leaverId, nickname)
         val postId = actions.createPostId(leaverId)
         withdraw(leaverId, "7 days 1 minute")
 
-        val newId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+        val (newId, isRestored) = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
 
         assertNotEquals(leaverId, newId)
+        assertFalse(isRestored)
         assertFalse(userRepository.existsById(leaverId))
         assertEquals(0, count("posts where id = $postId"))
         assertFalse(userService.getMe(newId).isNicknameConfirmed)
         assertEquals(nickname, userService.changeNickname(users.newUserId(), nickname).nickname)
-        assertEquals(newId, userService.findOrCreate(AuthProvider.KAKAO, providerUserId))
+        assertEquals(LoginUser(newId, isRestored = false), userService.findOrCreate(AuthProvider.KAKAO, providerUserId))
     }
 
     @Test
     fun `7일이 지나지 않았거나 확인을 기다리는 동안 로그인하면 되돌린다`() {
         val recentId = UUID.randomUUID().toString()
         val inReviewId = UUID.randomUUID().toString()
-        val recentLeaverId = userService.findOrCreate(AuthProvider.GOOGLE, recentId)
-        val inReviewLeaverId = userService.findOrCreate(AuthProvider.GOOGLE, inReviewId)
+        val recentLeaverId = userService.findOrCreate(AuthProvider.GOOGLE, recentId).id
+        val inReviewLeaverId = userService.findOrCreate(AuthProvider.GOOGLE, inReviewId).id
         hide("POST", actions.createPostId(inReviewLeaverId), null)
         withdraw(recentLeaverId, "6 days 23 hours")
         withdraw(inReviewLeaverId, "20 days")
 
-        assertEquals(recentLeaverId, userService.findOrCreate(AuthProvider.GOOGLE, recentId))
-        assertEquals(inReviewLeaverId, userService.findOrCreate(AuthProvider.GOOGLE, inReviewId))
+        assertEquals(LoginUser(recentLeaverId, isRestored = true), userService.findOrCreate(AuthProvider.GOOGLE, recentId))
+        assertEquals(LoginUser(inReviewLeaverId, isRestored = true), userService.findOrCreate(AuthProvider.GOOGLE, inReviewId))
 
         listOf(recentLeaverId, inReviewLeaverId).forEach {
             assertTrue(userRepository.existsByIdAndWithdrawnAtIsNull(it))
@@ -216,13 +218,14 @@ class PurgeTest(
     fun `지우는 중에 여러 번 로그인해도 실패하지 않고 새 계정 하나만 생긴다`() {
         repeat(10) {
             val providerUserId = UUID.randomUUID().toString()
-            val leaverId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+            val leaverId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
             actions.createPostId(leaverId)
             withdraw(leaverId, "8 days")
             val login = {
-                val userId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
-                authService.issueRefreshToken(userId)
-                userId
+                val user = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+                authService.issueRefreshToken(user.id)
+                assertFalse(user.isRestored)
+                user.id
             }
 
             val results = runTogether(listOf({ purgeService.purgeUserIfExpired(leaverId) }, login, login))

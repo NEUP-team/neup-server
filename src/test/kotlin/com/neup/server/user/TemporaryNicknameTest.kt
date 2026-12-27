@@ -55,7 +55,7 @@ class TemporaryNicknameTest(
     fun `다시 로그인해도 정한 닉네임을 바꾸지 않는다`() {
         given(randomNicknameGenerator.generate()).willAnswer { uniqueNickname() }
         val providerUserId = UUID.randomUUID().toString()
-        val userId = userService.findOrCreate(AuthProvider.GOOGLE, providerUserId)
+        val userId = userService.findOrCreate(AuthProvider.GOOGLE, providerUserId).id
         val chosen = userService.changeNickname(userId, uniqueNickname())
 
         userService.findOrCreate(AuthProvider.GOOGLE, providerUserId)
@@ -68,7 +68,7 @@ class TemporaryNicknameTest(
         given(randomNicknameGenerator.generate()).willAnswer { uniqueNickname() }
         val providerUserId = UUID.randomUUID().toString()
 
-        val userIds = runTogether { userService.findOrCreate(AuthProvider.GOOGLE, providerUserId) }
+        val userIds = runTogether { userService.findOrCreate(AuthProvider.GOOGLE, providerUserId).id }
 
         assertEquals(1, userIds.toSet().size)
     }
@@ -100,7 +100,7 @@ class TemporaryNicknameTest(
         }
     }
 
-    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
 
     private fun uniqueNickname(): String = "n" + UUID.randomUUID().toString().replace("-", "").take(10)
 

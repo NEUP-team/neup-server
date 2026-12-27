@@ -29,15 +29,15 @@ class UserServiceTest(@Autowired private val userService: UserService) {
     fun `제공자가 다르면 고유 ID가 같아도 다른 사용자다`() {
         val providerUserId = UUID.randomUUID().toString()
 
-        val googleUser = userService.findOrCreate(AuthProvider.GOOGLE, providerUserId)
-        val kakaoUser = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+        val googleUser = userService.findOrCreate(AuthProvider.GOOGLE, providerUserId).id
+        val kakaoUser = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
 
         assertEquals(false, googleUser == kakaoUser)
     }
 
     @Test
     fun `내 닉네임을 같은 값으로 다시 정해도 중복으로 보지 않는다`() {
-        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
         val nickname = uniqueNickname()
         userService.changeNickname(userId, nickname)
 
@@ -47,8 +47,8 @@ class UserServiceTest(@Autowired private val userService: UserService) {
     @Test
     fun `다른 사람이 쓰는 닉네임이면 NICKNAME_DUPLICATED를 던진다`() {
         val nickname = uniqueNickname()
-        userService.changeNickname(userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()), nickname)
-        val otherUserId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+        userService.changeNickname(userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id, nickname)
+        val otherUserId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
 
         val error = assertFailsWith<ApiException> { userService.changeNickname(otherUserId, nickname) }
         assertEquals(ErrorCode.NICKNAME_DUPLICATED, error.errorCode)

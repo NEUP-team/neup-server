@@ -312,7 +312,7 @@ class WithdrawalTest(
     @Test
     fun `같은 계정으로 다시 로그인하면 글과 댓글과 반응과 담아 둔 글과 닉네임이 모두 돌아온다`() {
         val providerUserId = UUID.randomUUID().toString()
-        val leaverId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+        val leaverId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
         val nickname = userRepository.findById(leaverId).get().nickname
         val authorId = users.newAuthorId()
         val readerId = users.newAuthorId()
@@ -328,7 +328,7 @@ class WithdrawalTest(
         withdraw(leaverId)
         assertTrue(actions.reactionIds(authorId).isEmpty())
 
-        assertEquals(leaverId, userService.findOrCreate(AuthProvider.KAKAO, providerUserId))
+        assertEquals(leaverId, userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id)
 
         refresh(authService.issueRefreshToken(leaverId)).andExpect { status { isOk() } }
         getAs("/api/v1/users/me", leaverId).andExpect { jsonPath("$.nickname") { value(nickname) } }
@@ -392,13 +392,13 @@ class WithdrawalTest(
     @Test
     fun `동시에 여러 번 로그인해도 수를 한 번만 되돌린다`() {
         val providerUserId = UUID.randomUUID().toString()
-        val leaverId = userService.findOrCreate(AuthProvider.GOOGLE, providerUserId)
+        val leaverId = userService.findOrCreate(AuthProvider.GOOGLE, providerUserId).id
         val postId = actions.createPostId(users.newAuthorId())
         actions.sendThanks(postId, leaverId)
         actions.createCommentId(postId, leaverId)
         withdraw(leaverId)
 
-        val results = runTogether(List(3) { { userService.findOrCreate(AuthProvider.GOOGLE, providerUserId) } })
+        val results = runTogether(List(3) { { userService.findOrCreate(AuthProvider.GOOGLE, providerUserId).id } })
 
         results.forEach { assertEquals(leaverId, it.getOrThrow()) }
         assertEquals(1, countOf(postId, "thanks_count"))
