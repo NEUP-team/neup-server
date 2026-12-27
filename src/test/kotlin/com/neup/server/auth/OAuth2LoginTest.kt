@@ -3,6 +3,7 @@ package com.neup.server.auth
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserRepository
+import com.neup.server.user.WithdrawalService
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
@@ -32,7 +33,8 @@ class OAuth2LoginTest(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val successHandler: OAuth2LoginSuccessHandler,
     @Autowired private val userRepository: UserRepository,
-    @Autowired private val refreshTokenRepository: RefreshTokenRepository
+    @Autowired private val refreshTokenRepository: RefreshTokenRepository,
+    @Autowired private val withdrawalService: WithdrawalService
 ) {
 
     @Test
@@ -71,7 +73,7 @@ class OAuth2LoginTest(
 
         successHandler.onAuthenticationSuccess(MockHttpServletRequest(), response, kakaoLogin(providerUserId))
 
-        assertEquals("http://localhost:8080/login/callback", response.redirectedUrl)
+        assertEquals(CALLBACK_URL, response.redirectedUrl)
         val cookie = response.getHeader(HttpHeaders.SET_COOKIE)
         assertNotNull(cookie)
         assertTrue(cookie.startsWith("refresh_token="))
@@ -95,6 +97,19 @@ class OAuth2LoginTest(
     }
 
     @Test
+    fun `탈퇴한 계정을 되돌린 로그인만 화면 주소에 restored를 붙인다`() {
+        val providerUserId = UUID.randomUUID().toString()
+        assertEquals(CALLBACK_URL, redirectedUrlAfterLogin(providerUserId))
+        assertEquals(CALLBACK_URL, redirectedUrlAfterLogin(providerUserId))
+        val user = userRepository.findByProviderAndProviderUserId(AuthProvider.KAKAO, providerUserId)
+        assertNotNull(user)
+        withdrawalService.withdraw(user.id)
+
+        assertEquals("$CALLBACK_URL?restored=true", redirectedUrlAfterLogin(providerUserId))
+        assertEquals(CALLBACK_URL, redirectedUrlAfterLogin(providerUserId))
+    }
+
+    @Test
     fun `리프레시 토큰은 원문이 아니라 해시로 저장한다`() {
         val providerUserId = UUID.randomUUID().toString()
         val response = MockHttpServletResponse()
@@ -109,10 +124,20 @@ class OAuth2LoginTest(
         assertEquals(TokenHasher.hash(rawToken), stored.tokenHash)
     }
 
+    private fun redirectedUrlAfterLogin(providerUserId: String): String? {
+        val response = MockHttpServletResponse()
+        successHandler.onAuthenticationSuccess(MockHttpServletRequest(), response, kakaoLogin(providerUserId))
+        return response.redirectedUrl
+    }
+
     private fun kakaoLogin(providerUserId: String): OAuth2AuthenticationToken {
         val now = Instant.now()
         val idToken = OidcIdToken("id-token", now, now.plusSeconds(60), mapOf("sub" to providerUserId))
         val authorities = listOf(SimpleGrantedAuthority("OIDC_USER"))
         return OAuth2AuthenticationToken(DefaultOidcUser(authorities, idToken), authorities, "kakao")
+    }
+
+    companion object {
+        private const val CALLBACK_URL = "http://localhost:8080/login/callback"
     }
 }

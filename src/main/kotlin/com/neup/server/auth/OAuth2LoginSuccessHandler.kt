@@ -24,12 +24,14 @@ class OAuth2LoginSuccessHandler(
     ) {
         val token = authentication as OAuth2AuthenticationToken
         val provider = AuthProvider.fromRegistrationId(token.authorizedClientRegistrationId)
-        val userId = userService.findOrCreate(provider, token.name)
-        refreshTokenCookie.add(response, authService.issueRefreshToken(userId))
-        response.sendRedirect("${properties.frontUrl}$CALLBACK_PATH")
+        val user = userService.findOrCreate(provider, token.name)
+        refreshTokenCookie.add(response, authService.issueRefreshToken(user.id))
+        val query = if (user.isRestored) RESTORED_QUERY else ""
+        response.sendRedirect("${properties.frontUrl}$CALLBACK_PATH$query")
     }
 
     companion object {
         const val CALLBACK_PATH = "/login/callback"
+        private const val RESTORED_QUERY = "?restored=true"
     }
 }

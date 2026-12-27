@@ -29,7 +29,7 @@ class CleanupAfterRestartTest(
     @Test
     fun `서버가 꺼져 있던 동안 밀린 만료 토큰과 끝난 차단은 다시 켜지면 지운다`() {
         val now = Instant.now()
-        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
         saveToken(userId, expiresAt = now.minus(Duration.ofDays(3)))
         val activeHash = saveToken(userId, expiresAt = now.plus(Duration.ofDays(3)))
         insertBlock("203.0.113.1", endedDaysAgo = 31)

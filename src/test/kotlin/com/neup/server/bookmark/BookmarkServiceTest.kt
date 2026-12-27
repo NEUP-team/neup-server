@@ -53,7 +53,7 @@ class BookmarkServiceTest(
         assertEquals(false, bookmarkRepository.existsByPostIdAndUserId(postId, readerId))
     }
 
-    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
 
     private fun newPostId(): Long {
         val authorId = newUserId()

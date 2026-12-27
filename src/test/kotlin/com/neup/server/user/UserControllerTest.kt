@@ -152,7 +152,7 @@ class UserControllerTest(
         header(HttpHeaders.AUTHORIZATION, "Bearer ${accessTokenProvider.issue(userId).value}")
     }
 
-    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.KAKAO, UUID.randomUUID().toString())
+    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.KAKAO, UUID.randomUUID().toString()).id
 
     private fun uniqueNickname(): String = "n" + UUID.randomUUID().toString().replace("-", "").take(10)
 }

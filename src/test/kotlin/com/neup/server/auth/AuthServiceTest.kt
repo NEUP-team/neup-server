@@ -30,7 +30,7 @@ class AuthServiceTest(
 
     @Test
     fun `한 사람의 리프레시 토큰이 한도를 넘으면 가장 오래된 것부터 지운다`() {
-        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
         val first = authService.issueRefreshToken(userId)
         repeat(10) { authService.issueRefreshToken(userId) }
 
@@ -41,7 +41,7 @@ class AuthServiceTest(
 
     @Test
     fun `재발급으로 쓴 토큰은 로그인 수 한도에 세지 않는다`() {
-        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
         val otherDevice = authService.issueRefreshToken(userId)
         var current = authService.issueRefreshToken(userId)
         repeat(15) { current = authService.refresh(current).refreshToken }
@@ -133,7 +133,7 @@ class AuthServiceTest(
         assertEquals(1001, refreshTokenRepository.findAllByUserIdOrderByCreatedAtDesc(otherUserId).size)
     }
 
-    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+    private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
 
     private fun daysAgo(days: Long): Instant = Instant.now().minus(Duration.ofDays(days))
 

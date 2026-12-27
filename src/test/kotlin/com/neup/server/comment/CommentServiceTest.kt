@@ -100,7 +100,7 @@ class CommentServiceTest(
         postRepository.findByIdOrNull(postId)?.commentCount ?: error("글이 없음")
 
     private fun newUserIdWithNickname(): Long {
-        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString())
+        val userId = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
         val nickname = "c" + UUID.randomUUID().toString().replace("-", "").take(10)
         userService.changeNickname(userId, nickname)
         return userId

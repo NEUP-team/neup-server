@@ -30,7 +30,7 @@ class PurgeDisabledTest(
     @Test
     fun `켜지 않으면 기한이 지나도 아무것도 지우지 않고 로그인하면 되돌린다`() {
         val providerUserId = UUID.randomUUID().toString()
-        val userId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+        val userId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
         val insertedId = jdbcTemplate.queryForObject(
             """
             insert into posts (author_id, subject_name, category, reason, created_at, deleted_at)
@@ -48,7 +48,7 @@ class PurgeDisabledTest(
         assertFalse(purgeService.purgeUserIfExpired(userId))
         assertFalse(purgeService.purgePostIfExpired(postId))
         assertEquals(1, jdbcTemplate.queryForObject("select count(*) from posts where id = ?", Int::class.java, postId))
-        assertEquals(userId, userService.findOrCreate(AuthProvider.KAKAO, providerUserId))
+        assertEquals(userId, userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id)
         assertTrue(userRepository.existsByIdAndWithdrawnAtIsNull(userId))
     }
 }
