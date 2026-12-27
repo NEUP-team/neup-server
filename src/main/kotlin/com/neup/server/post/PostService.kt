@@ -5,8 +5,12 @@ import com.neup.server.common.ApiException
 import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
+import com.neup.server.moderation.CheckTarget
+import com.neup.server.moderation.CheckedContent
+import com.neup.server.moderation.ContentCheckStore
 import com.neup.server.thanks.ThanksId
 import com.neup.server.thanks.ThanksRepository
+import com.neup.server.user.User
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.data.domain.Limit
@@ -23,21 +27,24 @@ class PostService(
     private val userRepository: UserRepository,
     private val thanksRepository: ThanksRepository,
     private val bookmarkRepository: BookmarkRepository,
+    private val contentCheckStore: ContentCheckStore,
     private val rateLimiter: RateLimiter,
     private val properties: PostProperties,
     private val clock: Clock
 ) {
 
+    // 어차피 저장하지 못할 글로 검사 한도와 비용을 쓰지 않게 먼저 확인합니다. 저장할 때 잠그고 다시 확인합니다.
+    @Transactional(readOnly = true)
+    fun checkCanCreate(userId: Long) {
+        val author = userRepository.findByIdAndWithdrawnAtIsNull(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+        checkAuthor(author)
+    }
+
     @Transactional
-    fun create(userId: Long, request: PostRequest): PostDetailResponse {
+    fun create(userId: Long, request: PostRequest, checked: CheckedContent): PostDetailResponse {
         // 같은 사람이 동시에 여러 번 보내도 한도를 넘지 않게 사용자 줄을 잠근 뒤 셉니다.
         val author = userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
-        if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
-        val now = clock.instant()
-        val since = now.minus(POST_LIMIT_WINDOW)
-        if (postRepository.countByAuthorIdAndCreatedAtAfter(userId, since) >= properties.maxPostsPerHour) {
-            throw ApiException(ErrorCode.TOO_MANY_REQUESTS)
-        }
+        checkAuthor(author)
         val post = Post(
             author = author,
             subjectName = request.subjectName.trim(),
@@ -46,21 +53,24 @@ class PostService(
             nextStep = nextStepOf(request),
             guides = guidesOf(request),
             hooks = request.hooks,
-            createdAt = now
+            createdAt = clock.instant()
         )
         val savedPost = postRepository.save(post)
+        saveFlag(savedPost.id, checked)
         return PostDetailResponse.from(savedPost, userId, false, false)
     }
 
+    // 고칠 수 있는지 먼저 확인하고, 검사할 글자가 바뀌었는지 비교할 지금 내용을 돌려줍니다.
     @Transactional
-    fun edit(userId: Long, postId: Long, request: PostRequest): PostDetailResponse {
+    fun findTextsToEdit(userId: Long, postId: Long): List<String> {
         checkChangeRateLimit(userId)
-        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
-        // 같은 글을 동시에 고쳐도 입문 자료·빠지는 포인트 줄이 섞이지 않게 글 줄을 잠근 뒤 바꿉니다.
-        val post = postRepository.findWithHiddenByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
-        checkMine(post, userId)
-        // 숨긴 뒤 내용을 바꾸면 운영자가 신고된 내용을 확인할 수 없으므로 되살릴 때까지 고치지 못하게 합니다.
-        if (post.hiddenAt != null) throw ApiException(ErrorCode.POST_HIDDEN)
+        val post = findPostToEdit(userId, postId)
+        return PostTexts.of(post.subjectName, post.reason, post.nextStep, post.guides.map { it.title })
+    }
+
+    @Transactional
+    fun edit(userId: Long, postId: Long, request: PostRequest, checked: CheckedContent): PostDetailResponse {
+        val post = findPostToEdit(userId, postId)
         post.edit(
             subjectName = request.subjectName.trim(),
             category = request.category,
@@ -69,6 +79,7 @@ class PostService(
             guides = guidesOf(request),
             hooks = request.hooks
         )
+        saveFlag(post.id, checked)
         return PostDetailResponse.from(post, userId, false, false)
     }
 
@@ -144,6 +155,29 @@ class PostService(
 
     private fun cursorOf(rank: RelatedPostRank): String =
         RelatedPostCursor(rank.sharedHookCount, rank.postId).toValue()
+
+    private fun checkAuthor(author: User) {
+        if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
+        val since = clock.instant().minus(POST_LIMIT_WINDOW)
+        if (postRepository.countByAuthorIdAndCreatedAtAfter(author.id, since) >= properties.maxPostsPerHour) {
+            throw ApiException(ErrorCode.TOO_MANY_REQUESTS)
+        }
+    }
+
+    private fun findPostToEdit(userId: Long, postId: Long): Post {
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        // 같은 글을 동시에 고쳐도 입문 자료·빠지는 포인트 줄이 섞이지 않게 글 줄을 잠근 뒤 바꿉니다.
+        val post = postRepository.findWithHiddenByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        checkMine(post, userId)
+        // 숨긴 뒤 내용을 바꾸면 운영자가 신고된 내용을 확인할 수 없으므로 되살릴 때까지 고치지 못하게 합니다.
+        if (post.hiddenAt != null) throw ApiException(ErrorCode.POST_HIDDEN)
+        return post
+    }
+
+    private fun saveFlag(postId: Long, checked: CheckedContent) {
+        val flag = checked.flag ?: return
+        contentCheckStore.saveFlag(CheckTarget.POST, postId, null, flag)
+    }
 
     private fun guidesOf(request: PostRequest): List<PostGuide> =
         request.guides.map { guide -> PostGuide(guide.kind, guide.title.trim(), guide.url) }

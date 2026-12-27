@@ -22,14 +22,17 @@ import java.net.URI
 
 @RestController
 @RequestMapping("/api/v1/posts")
-class PostController(private val postService: PostService) {
+class PostController(
+    private val postService: PostService,
+    private val postWriteService: PostWriteService
+) {
 
     @PostMapping
     fun createPost(
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestBody request: PostRequest
     ): ResponseEntity<PostDetailResponse> {
-        val post = postService.create(jwt.userId(), request)
+        val post = postWriteService.create(jwt.userId(), request)
         val location = URI.create("/api/v1/posts/${post.id}")
         return ResponseEntity.created(location).body(post)
     }
@@ -61,7 +64,7 @@ class PostController(private val postService: PostService) {
         @AuthenticationPrincipal jwt: Jwt,
         @PathVariable postId: Long,
         @Valid @RequestBody request: PostRequest
-    ): PostDetailResponse = postService.edit(jwt.userId(), postId, request)
+    ): PostDetailResponse = postWriteService.edit(jwt.userId(), postId, request)
 
     @DeleteMapping("/{postId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

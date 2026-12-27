@@ -3,6 +3,7 @@ package com.neup.server.comment
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
+import com.neup.server.moderation.CheckedContent
 import com.neup.server.post.Post
 import com.neup.server.post.PostCategory
 import com.neup.server.post.PostRepository
@@ -37,7 +38,7 @@ class CommentServiceTest(
         val readerIds = List(20) { newUserIdWithNickname() }
         val executor = Executors.newFixedThreadPool(8)
         val tasks = readerIds.map { readerId ->
-            Callable { commentService.create(readerId, postId, CreateCommentRequest("댓글")) }
+            Callable { commentService.create(readerId, postId, CreateCommentRequest("댓글"), CheckedContent.CLEAN) }
         }
 
         executor.invokeAll(tasks).forEach { it.get() }
@@ -55,7 +56,7 @@ class CommentServiceTest(
         commentRepository.saveAll(comments)
 
         val exception = assertFailsWith<ApiException> {
-            commentService.create(readerId, postId, CreateCommentRequest("댓글"))
+            commentService.create(readerId, postId, CreateCommentRequest("댓글"), CheckedContent.CLEAN)
         }
 
         assertEquals(ErrorCode.TOO_MANY_REQUESTS, exception.errorCode)
@@ -71,7 +72,7 @@ class CommentServiceTest(
         val comments = List(60) { Comment(postId, reader, "댓글", oldCreatedAt) }
         commentRepository.saveAll(comments)
 
-        commentService.create(readerId, postId, CreateCommentRequest("댓글"))
+        commentService.create(readerId, postId, CreateCommentRequest("댓글"), CheckedContent.CLEAN)
 
         assertEquals(1, commentCount(postId))
     }
@@ -80,8 +81,8 @@ class CommentServiceTest(
     fun `같은 댓글을 동시에 여러 번 지워도 댓글 수는 한 번만 뺀다`() {
         val postId = newPostId()
         val readerId = newUserIdWithNickname()
-        val keptComment = commentService.create(readerId, postId, CreateCommentRequest("남길 댓글"))
-        val deletedComment = commentService.create(readerId, postId, CreateCommentRequest("지울 댓글"))
+        val keptComment = commentService.create(readerId, postId, CreateCommentRequest("남길 댓글"), CheckedContent.CLEAN)
+        val deletedComment = commentService.create(readerId, postId, CreateCommentRequest("지울 댓글"), CheckedContent.CLEAN)
         val executor = Executors.newFixedThreadPool(4)
         val tasks = List(4) {
             Callable { runCatching { commentService.delete(readerId, postId, deletedComment.id) } }
