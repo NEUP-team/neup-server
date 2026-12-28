@@ -3,6 +3,7 @@ neup:
     auth-per-minute: 10000
     write-per-minute: 10000
     read-per-minute: 10000
+    search-per-minute: 10000
   content-check:
     word-refresh-interval: 0s
   auth:

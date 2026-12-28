@@ -42,5 +42,6 @@ class RateLimitGuard(
         RequestCategory.AUTH -> properties.authPerMinute
         RequestCategory.WRITE -> properties.writePerMinute
         RequestCategory.READ -> properties.readPerMinute
+        RequestCategory.SEARCH -> properties.searchPerMinute
     }
 }

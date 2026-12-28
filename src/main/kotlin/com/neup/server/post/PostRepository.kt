@@ -11,6 +11,26 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.jpa.repository.QueryHints
 import java.time.Instant
 
+// 이름은 띄어쓰기를 빼고 비교합니다. 빠진 이유는 띄어쓰기를 빼면 "좋아 이유"가 "아이유"에 맞게 되어 그대로 비교합니다.
+private const val SEARCH_NAME = "lower(translate(p.subject_name, ' \u00A0\u3000', ''))"
+private const val NAME_MATCHES = "strpos($SEARCH_NAME, w.word) > 0"
+
+// 한 글자는 빠진 이유 대부분에 들어 있어 이름에서만 찾습니다.
+private const val REASON_MATCHES = "char_length(w.word) > 1 and strpos(lower(p.reason), w.word) > 0"
+
+// 순서를 정할 때는 단어마다 글자를 다시 바꾸지 않게, offset 0으로 글마다 한 번만 바꿔 둔 값(t)과 비교합니다.
+private const val RANK_NAME_MATCHES = "strpos(t.name, w.word) > 0"
+private const val RANK_REASON_MATCHES = "char_length(w.word) > 1 and strpos(t.reason, w.word) > 0"
+private const val SEARCH_WORDS = "unnest(cast(:words as text[])) as w(word)"
+private const val SEARCH_CONDITION = """
+    p.deleted_at is null and p.hidden_at is null
+    and exists (select 1 from users u where u.id = p.author_id and u.withdrawn_at is null)
+    and (cast(:category as text) is null or p.category = :category)
+    and (cast(:hook as text) is null
+        or exists (select 1 from post_hooks h where h.post_id = p.id and h.hook = :hook))
+    and exists (select 1 from $SEARCH_WORDS where $NAME_MATCHES or ($REASON_MATCHES))
+"""
+
 interface PostRepository : JpaRepository<Post, Long> {
 
     fun countByAuthorIdAndCreatedAtAfter(authorId: Long, createdAt: Instant): Long
@@ -84,6 +104,36 @@ interface PostRepository : JpaRepository<Post, Long> {
         """
     )
     fun countPosts(category: PostCategory?, hook: PostHook?): Long
+
+    // 글마다 글자를 비교하므로, 글이 많아져도 DB를 오래 붙잡지 못하게 시간을 제한합니다.
+    @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
+    @Query(value = "select count(*) from posts p where $SEARCH_CONDITION", nativeQuery = true)
+    fun countSearched(words: Array<String>, category: String?, hook: String?): Long
+
+    // 이름과 빠진 이유를 합쳐 맞은 단어가 많은 글, 이름에 맞은 단어가 많은 글, 이름이 검색어에 가까운(짧은) 글,
+    // 빠진 이유에 맞은 단어가 많은 글, 최신 글 순서입니다.
+    @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
+    @Query(
+        value = """
+        select p.id from posts p
+        cross join lateral (select $SEARCH_NAME as name, lower(p.reason) as reason offset 0) t
+        cross join lateral (
+            select count(*) filter (where $RANK_NAME_MATCHES or ($RANK_REASON_MATCHES)) as word_count,
+                   count(*) filter (where $RANK_NAME_MATCHES) as name_count,
+                   count(*) filter (where $RANK_REASON_MATCHES) as reason_count
+            from $SEARCH_WORDS
+        ) m
+        where $SEARCH_CONDITION
+        order by m.word_count desc,
+                 m.name_count desc,
+                 case when m.name_count > 0 then char_length(t.name) end,
+                 m.reason_count desc,
+                 p.id desc
+        limit :limit offset :offset
+        """,
+        nativeQuery = true
+    )
+    fun findSearchedIds(words: Array<String>, category: String?, hook: String?, limit: Int, offset: Long): List<Long>
 
     @Query(
         """
