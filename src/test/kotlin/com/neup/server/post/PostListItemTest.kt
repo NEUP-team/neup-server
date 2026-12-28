@@ -1,15 +1,18 @@
 package com.neup.server.post
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.jayway.jsonpath.JsonPath
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
 import com.neup.server.post.PostTestUsers.Companion.guide
 import com.neup.server.post.PostTestUsers.Companion.postBody
 import com.neup.server.user.UserService
-import jakarta.persistence.EntityManagerFactory
-import org.hibernate.SessionFactory
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -21,9 +24,10 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -31,7 +35,6 @@ import kotlin.test.assertNull
 class PostListItemTest(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val jdbcTemplate: JdbcTemplate,
-    @Autowired private val entityManagerFactory: EntityManagerFactory,
     @Autowired userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
@@ -100,39 +103,41 @@ class PostListItemTest(
     }
 
     @Test
-    fun `videoUrl은 순서가 가장 앞인 유튜브 영상 입문 자료다`() {
-        val guides = listOf(
-            guide(kind = "LINK", url = "https://youtu.be/linkLINK000"),
-            guide(kind = "VIDEO", url = "https://vimeo.com/12345"),
-            guide(kind = "VIDEO", url = "https://youtu.be/xa0nTVffjYs?t=30")
-        )
+    fun `firstGuide는 종류와 상관없이 첫 번째 입문 자료이고 글 상세의 첫 항목과 같다`() {
         val authorId = users.newAuthorId()
-        createPostId(authorId, guides.joinToString(",", "[", "]"))
-        val twoVideos = listOf(
-            guide(kind = "VIDEO", url = "https://www.youtube.com/watch?v=firstVIDEO1"),
-            guide(kind = "VIDEO", url = "https://www.youtube.com/watch?v=secondVIDEO")
-        )
-        createPostId(authorId, twoVideos.joinToString(",", "[", "]"))
+        val video = guide(kind = "VIDEO", title = "영상", url = "https://youtu.be/xa0nTVffjYs?t=30")
+        val photo = guide(kind = "PHOTO", title = "사진", url = "https://example.com/photo.png")
+        val link = guide(kind = "LINK", title = "링크", url = "https://example.com/link")
+        val orders = listOf(listOf(video, photo, link), listOf(photo, link, video), listOf(link, video, photo))
+        val postIds = orders.map { guides -> createPostId(authorId, guides.joinToString(",", "[", "]")) }
 
+        val firstGuides = postIds.reversed().map { postId ->
+            JsonPath.read<Map<String, Any>>(getBody("/api/v1/posts/$postId", null), "$.guides[0]")
+        }
+        assertEquals(listOf("LINK", "PHOTO", "VIDEO"), firstGuides.map { it["kind"] })
         listOf("/api/v1/posts" to null, "/api/v1/users/me/posts" to authorId).forEach { (path, viewerId) ->
-            val videoUrls = JsonPath.read<List<String?>>(getBody(path, viewerId), "$.items[*].videoUrl")
-            val expected = listOf("firstVIDEO1", "xa0nTVffjYs").map { "https://www.youtube.com/watch?v=$it" }
-            assertEquals(expected, videoUrls, path)
+            assertEquals(firstGuides, JsonPath.read(getBody(path, viewerId), "$.items[*].firstGuide"), path)
         }
     }
 
     @Test
-    fun `사진과 링크, 유튜브가 아닌 영상의 주소는 목록에 나가지 않는다`() {
-        val guides = listOf(
-            guide(kind = "PHOTO", url = "https://tracker.example/photo.png"),
-            guide(kind = "LINK", url = "https://tracker.example/link"),
-            guide(kind = "VIDEO", url = "https://youtube.com.tracker.example/watch?v=xa0nTVffjYs")
-        )
-        createPostId(users.newAuthorId(), guides.joinToString(",", "[", "]"))
+    fun `입문 자료가 없으면 firstGuide는 null이다`() {
+        createPostId(users.newAuthorId())
 
-        val body = getBody("/api/v1/posts", null)
-        assertNull(JsonPath.read<String?>(body, "$.items[0].videoUrl"))
-        assertFalse(body.contains("tracker.example"))
+        assertNull(JsonPath.read<Any?>(getBody("/api/v1/posts", null), "$.items[0].firstGuide"))
+    }
+
+    @Test
+    fun `입문 자료를 고치면 firstGuide도 바뀐다`() {
+        val authorId = users.newAuthorId()
+        val postId = createPostId(authorId, "[${guide(title = "처음")}]")
+        mockMvc.put("/api/v1/posts/$postId") {
+            users.bearer(this, authorId)
+            contentType = MediaType.APPLICATION_JSON
+            content = postBody(guides = "[${guide(title = "바꾼 것")},${guide(title = "처음")}]")
+        }.andExpect { status { isOk() } }
+
+        assertEquals("바꾼 것", JsonPath.read(getBody("/api/v1/posts", null), "$.items[0].firstGuide.title"))
     }
 
     @Test
@@ -168,16 +173,23 @@ class PostListItemTest(
         }
     }
 
-    private fun countStatements(path: String, viewerId: Long): Long {
-        val statistics = entityManagerFactory.unwrap(SessionFactory::class.java).statistics
-        statistics.isStatisticsEnabled = true
+    private fun countStatements(path: String, viewerId: Long): Int {
+        val logger = LoggerFactory.getLogger("org.hibernate.SQL") as Logger
+        val previousLevel = logger.level
+        val appender = ListAppender<ILoggingEvent>()
+        appender.start()
+        logger.addAppender(appender)
+        logger.level = Level.DEBUG
         try {
-            statistics.clear()
             getBody(path, viewerId)
-            return statistics.prepareStatementCount
         } finally {
-            statistics.isStatisticsEnabled = false
+            logger.level = previousLevel
+            logger.detachAppender(appender)
         }
+        val statements = appender.list.filter { it.threadName == Thread.currentThread().name }.map { it.formattedMessage }
+        assertTrue(statements.isNotEmpty())
+        // 차단 목록은 정한 간격마다 요청 하나가 다시 읽으므로 목록 조회와 상관없이 끼어듭니다.
+        return statements.count { !it.contains("request_blocks") }
     }
 
     private fun statesOf(page: String): Map<Long, Triple<Boolean, Boolean, Int>> {

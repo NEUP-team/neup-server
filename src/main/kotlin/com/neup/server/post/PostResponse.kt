@@ -9,7 +9,7 @@ data class PostResponse(
     val category: PostCategory,
     val reason: String,
     val hooks: List<PostHook>,
-    val videoUrl: String?,
+    val firstGuide: PostGuideResponse?,
     val thanksCount: Int,
     val isThanked: Boolean,
     val isBookmarked: Boolean,
@@ -26,7 +26,7 @@ data class PostResponse(
                 category = post.category,
                 reason = post.reason,
                 hooks = post.hooks.sorted(),
-                videoUrl = videoUrlOf(post.guides),
+                firstGuide = post.guides.firstOrNull()?.let { guide -> PostGuideResponse.from(1, guide) },
                 thanksCount = post.thanksCount,
                 isThanked = isThanked,
                 isBookmarked = isBookmarked,
@@ -34,9 +34,5 @@ data class PostResponse(
                 isHidden = post.hiddenAt != null,
                 createdAt = post.createdAt
             )
-
-        // 사진과 링크 주소는 열기만 해도 보는 사람의 IP가 그 주소의 주인에게 알려져 목록에 넣지 않습니다.
-        private fun videoUrlOf(guides: List<PostGuide>): String? =
-            guides.filter { it.kind == PostGuideKind.VIDEO }.firstNotNullOfOrNull { YoutubeUrl.toWatchUrl(it.url) }
     }
 }
