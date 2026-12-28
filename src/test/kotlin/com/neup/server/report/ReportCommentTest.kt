@@ -50,20 +50,23 @@ class ReportCommentTest(
     }
 
     @Test
-    fun `신고한 댓글을 지워도 신고와 내용은 남는다`() {
-        val postId = createPostId(users.newAuthorId())
+    fun `신고한 댓글을 쓴 사람이나 글쓴이가 지워도 신고와 내용은 남는다`() {
+        val postAuthorId = users.newAuthorId()
+        val postId = createPostId(postAuthorId)
         val commenterId = users.newAuthorId()
-        val commentId = createCommentId(postId, commenterId, "지울 댓글")
-        val reporterId = users.newUserId()
-        reportComment(postId, commentId, reporterId, """{"reason":"ABUSE"}""")
+        listOf(commenterId, postAuthorId).forEach { deleterId ->
+            val commentId = createCommentId(postId, commenterId, "지울 댓글")
+            val reporterId = users.newUserId()
+            reportComment(postId, commentId, reporterId, """{"reason":"ABUSE"}""")
 
-        mockMvc.delete("/api/v1/posts/$postId/comments/$commentId") { users.bearer(this, commenterId) }.andExpect {
-            status { isNoContent() }
+            mockMvc.delete("/api/v1/posts/$postId/comments/$commentId") { users.bearer(this, deleterId) }.andExpect {
+                status { isNoContent() }
+            }
+
+            val report = reportsOf(reporterId).single()
+            assertEquals(commentId, report.commentId)
+            assertEquals("지울 댓글", report.contentSnapshot)
         }
-
-        val report = reportsOf(reporterId).single()
-        assertEquals(commentId, report.commentId)
-        assertEquals("지울 댓글", report.contentSnapshot)
     }
 
     @Test

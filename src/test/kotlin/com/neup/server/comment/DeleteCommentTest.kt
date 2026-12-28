@@ -79,21 +79,81 @@ class DeleteCommentTest(
     }
 
     @Test
-    fun `남의 댓글은 글쓴이라도 지울 수 없고 403으로 응답한다`() {
+    fun `글쓴이는 자기 글에 달린 남의 댓글을 지울 수 있고 댓글 수도 준다`() {
         val authorId = users.newAuthorId()
         val postId = createPostId(authorId)
         val commentId = createCommentId(postId, users.newAuthorId())
+        val keptId = createCommentId(postId, users.newAuthorId())
 
         deleteComment(postId, commentId, authorId).andExpect {
-            status { isForbidden() }
-            jsonPath("$.code") { value("FORBIDDEN") }
+            status { isNoContent() }
+            content { string("") }
         }
-        deleteComment(postId, commentId, users.newAuthorId()).andExpect {
+        mockMvc.get("/api/v1/posts/$postId/comments").andExpect {
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].id") { value(keptId) }
+        }
+        mockMvc.get("/api/v1/posts/$postId").andExpect {
+            jsonPath("$.commentCount") { value(1) }
+        }
+        deleteComment(postId, commentId, authorId).andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("COMMENT_NOT_FOUND") }
+        }
+    }
+
+    @Test
+    fun `남의 글에 달린 남의 댓글은 지울 수 없고 403으로 응답한다`() {
+        val postId = createPostId(users.newAuthorId())
+        val otherAuthorId = users.newAuthorId()
+        createPostId(otherAuthorId)
+        val commentId = createCommentId(postId, users.newAuthorId())
+        createCommentId(postId, otherAuthorId)
+
+        deleteComment(postId, commentId, otherAuthorId).andExpect {
             status { isForbidden() }
             jsonPath("$.code") { value("FORBIDDEN") }
         }
         mockMvc.get("/api/v1/posts/$postId/comments").andExpect {
+            jsonPath("$.items.length()") { value(2) }
+        }
+        mockMvc.get("/api/v1/posts/$postId").andExpect {
+            jsonPath("$.commentCount") { value(2) }
+        }
+    }
+
+    @Test
+    fun `글쓴이라도 내 글 주소로 다른 글의 댓글을 지울 수 없다`() {
+        val authorId = users.newAuthorId()
+        val myPostId = createPostId(authorId)
+        val otherPostId = createPostId(users.newAuthorId())
+        val commentId = createCommentId(otherPostId, users.newAuthorId())
+
+        deleteComment(myPostId, commentId, authorId).andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("COMMENT_NOT_FOUND") }
+        }
+        mockMvc.get("/api/v1/posts/$otherPostId/comments").andExpect {
             jsonPath("$.items.length()") { value(1) }
+        }
+    }
+
+    @Test
+    fun `글쓴이가 남의 댓글을 지우는 것도 1분에 11번째면 429로 응답한다`() {
+        val authorId = users.newAuthorId()
+        val postId = createPostId(authorId)
+        val commenterIds = List(2) { users.newAuthorId() }
+        val commentIds = commenterIds.flatMap { commenterId -> List(6) { createCommentId(postId, commenterId) } }
+        commentIds.take(10).forEach { commentId ->
+            deleteComment(postId, commentId, authorId).andExpect { status { isNoContent() } }
+        }
+
+        deleteComment(postId, commentIds.last(), authorId).andExpect {
+            status { isTooManyRequests() }
+            jsonPath("$.code") { value("TOO_MANY_REQUESTS") }
+        }
+        mockMvc.get("/api/v1/posts/$postId/comments").andExpect {
+            jsonPath("$.items.length()") { value(2) }
         }
     }
 

@@ -188,9 +188,11 @@ class AutoHideTest(
         mockMvc.post("/api/v1/users/me/reactions/$hiddenReactionId/read") { users.bearer(this, authorId) }.andExpect {
             status { isNotFound() }
         }
-        actions.deleteComment(postId, commentId, commenterId).andExpect {
-            status { isNotFound() }
-            jsonPath("$.code") { value("COMMENT_NOT_FOUND") }
+        listOf(commenterId, authorId).forEach { userId ->
+            actions.deleteComment(postId, commentId, userId).andExpect {
+                status { isNotFound() }
+                jsonPath("$.code") { value("COMMENT_NOT_FOUND") }
+            }
         }
         assertEquals(1, commentCountOf(postId))
     }

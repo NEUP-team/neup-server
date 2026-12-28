@@ -96,6 +96,53 @@ class CommentServiceTest(
         assertEquals(listOf(keptComment.id), commentRepository.findAll().filter { it.postId == postId }.map { it.id })
     }
 
+    @Test
+    fun `댓글 쓴 사람과 글쓴이가 같은 댓글을 동시에 지워도 댓글 수는 한 번만 뺀다`() {
+        val postId = newPostId()
+        val postAuthorId = postRepository.findAuthorIdById(postId) ?: error("글이 없음")
+        val executor = Executors.newFixedThreadPool(2)
+
+        repeat(5) {
+            val commenterId = newUserIdWithNickname()
+            val comment = commentService.create(commenterId, postId, CreateCommentRequest("댓글"), CheckedContent.CLEAN)
+            val tasks = listOf(commenterId, postAuthorId).map { userId ->
+                Callable { runCatching { commentService.delete(userId, postId, comment.id) } }
+            }
+            val results = executor.invokeAll(tasks).map { it.get() }
+
+            assertEquals(1, results.count { it.isSuccess })
+            assertEquals(
+                listOf(ErrorCode.COMMENT_NOT_FOUND),
+                results.mapNotNull { it.exceptionOrNull() }.map { (it as? ApiException)?.errorCode }
+            )
+            assertEquals(0, commentCount(postId))
+        }
+        executor.shutdown()
+    }
+
+    @Test
+    fun `댓글이 달리는 동안 글쓴이가 다른 댓글을 지워도 서로 막지 않고 수가 맞는다`() {
+        val postId = newPostId()
+        val postAuthorId = postRepository.findAuthorIdById(postId) ?: error("글이 없음")
+        val executor = Executors.newFixedThreadPool(4)
+
+        repeat(8) {
+            val oldComment =
+                commentService.create(newUserIdWithNickname(), postId, CreateCommentRequest("댓글"), CheckedContent.CLEAN)
+            val writerIds = List(3) { newUserIdWithNickname() }
+            val writes = writerIds.map { writerId ->
+                Callable<Any> {
+                    commentService.create(writerId, postId, CreateCommentRequest("새 댓글"), CheckedContent.CLEAN)
+                }
+            }
+            val delete = Callable<Any> { commentService.delete(postAuthorId, postId, oldComment.id) }
+            executor.invokeAll(writes + delete).forEach { it.get() }
+        }
+        executor.shutdown()
+
+        assertEquals(24, commentCount(postId))
+    }
+
     private fun commentCount(postId: Long): Int =
         postRepository.findByIdOrNull(postId)?.commentCount ?: error("글이 없음")
 

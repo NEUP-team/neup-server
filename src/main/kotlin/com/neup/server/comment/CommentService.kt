@@ -94,12 +94,12 @@ class CommentService(
         checkRateLimit(userId)
         // 탈퇴하면서 댓글 수를 빼는 동안 지워 두 번 빼지 않게 사용자 줄을 잠급니다.
         userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
-        postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
-        val authorId = commentRepository.findAuthorIdByIdAndPostId(commentId, postId)
+        val postAuthorId = postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val comment = commentRepository.findVisibleForUpdate(commentId, postId)
             ?: throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
-        if (authorId != userId) throw ApiException(ErrorCode.FORBIDDEN)
-        // 같은 댓글을 동시에 여러 번 지워도 수는 한 번만 빼도록 실제로 지운 줄 수를 봅니다.
-        val deleted = commentRepository.deleteByIdAndAuthorId(commentId, userId)
+        if (userId != comment.author.id && userId != postAuthorId) throw ApiException(ErrorCode.FORBIDDEN)
+        // 잠그기를 기다리는 사이 댓글을 쓴 사람이 탈퇴하면 댓글 수를 이미 뺐으므로, 잠근 뒤 다시 확인하며 지웁니다.
+        val deleted = commentRepository.deleteVisibleById(commentId)
         if (deleted == 0) throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
         postRepository.addCommentCount(postId, -1)
     }

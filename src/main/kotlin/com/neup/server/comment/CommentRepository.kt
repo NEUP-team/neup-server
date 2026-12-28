@@ -35,18 +35,16 @@ interface CommentRepository : JpaRepository<Comment, Long> {
     )
     fun findVisibleForUpdate(commentId: Long, postId: Long): Comment?
 
+    @Modifying
     @Query(
         """
-        select c.author.id from Comment c
-        where c.id = :commentId and c.postId = :postId
-          and c.hiddenAt is null and c.author.withdrawnAt is null
+        delete from Comment c
+        where c.id = :commentId
+          and c.hiddenAt is null
+          and exists (select 1 from User u where u.id = c.author.id and u.withdrawnAt is null)
         """
     )
-    fun findAuthorIdByIdAndPostId(commentId: Long, postId: Long): Long?
-
-    @Modifying
-    @Query("delete from Comment c where c.id = :commentId and c.author.id = :authorId and c.hiddenAt is null")
-    fun deleteByIdAndAuthorId(commentId: Long, authorId: Long): Int
+    fun deleteVisibleById(commentId: Long): Int
 
     // 신고로 숨기는 중인 댓글을 탈퇴에서도 세어 댓글 수를 두 번 빼지 않게, 세기 전에 먼저 잠급니다.
     @Query(
