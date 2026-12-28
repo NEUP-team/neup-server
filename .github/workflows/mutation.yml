@@ -8,6 +8,7 @@ on:
       - src/*/kotlin/com/neup/server/auth/**
       - src/*/kotlin/com/neup/server/comment/CommentService*
       - src/*/kotlin/com/neup/server/comment/CommentWriteService*
+      - src/*/kotlin/com/neup/server/common/MalformedQueryFilter*
       - src/*/kotlin/com/neup/server/common/proxy/**
       - src/*/kotlin/com/neup/server/common/ratelimit/**
       - src/*/kotlin/com/neup/server/common/requestsize/**
