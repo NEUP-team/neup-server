@@ -30,6 +30,17 @@ class FakeLoginProvider {
     @Volatile
     var tokenDelay: Duration = Duration.ZERO
 
+    // 비어 있지 않으면 토큰 대신 이 오류로 답합니다.
+    @Volatile
+    var tokenError: String = ""
+
+    @Volatile
+    var jwkSetDelay: Duration = Duration.ZERO
+
+    @Volatile
+    var userInfoRequestCount: Int = 0
+        private set
+
     @Volatile
     var userInfoDelay: Duration = Duration.ZERO
 
@@ -41,12 +52,18 @@ class FakeLoginProvider {
         server.executor = Executors.newCachedThreadPool { task -> Thread(task).apply { isDaemon = true } }
         server.createContext("/token") { exchange ->
             Thread.sleep(tokenDelay)
+            if (tokenError.isNotEmpty()) {
+                respond(exchange, """{"error":"$tokenError"}""", status = 400)
+                return@createContext
+            }
             respond(exchange, """{"access_token":"access","token_type":"Bearer","expires_in":60,"id_token":"$idToken"}""")
         }
         server.createContext("/jwks") { exchange ->
+            Thread.sleep(jwkSetDelay)
             respond(exchange, JWKSet(signingKey.toPublicJWK()).toString())
         }
         server.createContext("/userinfo") { exchange ->
+            userInfoRequestCount += 1
             Thread.sleep(userInfoDelay)
             respond(exchange, """{"sub":"${SignedJWT.parse(idToken).jwtClaimsSet.subject}"}""")
         }
@@ -73,10 +90,10 @@ class FakeLoginProvider {
         return jwt.serialize()
     }
 
-    private fun respond(exchange: HttpExchange, body: String) {
+    private fun respond(exchange: HttpExchange, body: String, status: Int = 200) {
         val bytes = body.toByteArray()
         exchange.responseHeaders.add("Content-Type", "application/json")
-        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.sendResponseHeaders(status, bytes.size.toLong())
         exchange.responseBody.use { it.write(bytes) }
     }
 
