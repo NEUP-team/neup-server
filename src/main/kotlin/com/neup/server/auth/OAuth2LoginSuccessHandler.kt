@@ -1,5 +1,7 @@
 package com.neup.server.auth
 
+import com.neup.server.common.ApiException
+import com.neup.server.common.ErrorCode
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserService
 import jakarta.servlet.http.HttpServletRequest
@@ -24,7 +26,13 @@ class OAuth2LoginSuccessHandler(
     ) {
         val token = authentication as OAuth2AuthenticationToken
         val provider = AuthProvider.fromRegistrationId(token.authorizedClientRegistrationId)
-        val user = userService.findOrCreate(provider, token.name)
+        val user = try {
+            userService.findOrCreate(provider, token.name)
+        } catch (e: ApiException) {
+            if (e.errorCode != ErrorCode.ACCOUNT_SUSPENDED) throw e
+            response.sendRedirect("${properties.frontUrl}$CALLBACK_PATH?error=${e.errorCode}")
+            return
+        }
         refreshTokenCookie.add(response, authService.issueRefreshToken(user.id))
         val query = if (user.isRestored) RESTORED_QUERY else ""
         response.sendRedirect("${properties.frontUrl}$CALLBACK_PATH$query")

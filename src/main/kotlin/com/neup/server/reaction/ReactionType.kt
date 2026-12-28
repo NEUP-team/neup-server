@@ -6,5 +6,7 @@ enum class ReactionType {
     POST_HIDDEN,
     POST_RESTORED,
     COMMENT_HIDDEN,
-    COMMENT_RESTORED
+    COMMENT_RESTORED,
+    WARNED,
+    WRITE_SUSPENDED
 }

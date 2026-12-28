@@ -7,6 +7,7 @@ import com.neup.server.post.PostHook
 import com.neup.server.post.PostHookCount
 import com.neup.server.post.PostRepository
 import com.neup.server.purge.PurgeService
+import com.neup.server.sanction.SanctionService
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -19,6 +20,7 @@ class UserService(
     private val bookmarkRepository: BookmarkRepository,
     private val withdrawalService: WithdrawalService,
     private val purgeService: PurgeService,
+    private val sanctionService: SanctionService,
     private val randomNicknameGenerator: RandomNicknameGenerator,
     private val clock: Clock
 ) {
@@ -27,6 +29,8 @@ class UserService(
     fun findOrCreate(provider: AuthProvider, providerUserId: String): LoginUser {
         val existing = userRepository.findByProviderAndProviderUserId(provider, providerUserId)
             ?: return create(provider, providerUserId)
+        // 탈퇴한 계정도 되돌리기 전에 확인해, 탈퇴했다가 다시 로그인해 이용 정지를 피하지 못하게 합니다.
+        if (sanctionService.isBanned(existing.id)) throw ApiException(ErrorCode.ACCOUNT_SUSPENDED)
         if (existing.withdrawnAt == null) return LoginUser(existing.id, isRestored = false)
         // 정리 작업이 아직 돌지 않았어도 기한이 지난 계정은 되돌리지 않고, 지운 뒤 새 계정으로 시작하게 합니다.
         if (purgeService.purgeUserIfExpired(existing.id)) return create(provider, providerUserId)

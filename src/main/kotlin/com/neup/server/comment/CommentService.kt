@@ -9,6 +9,7 @@ import com.neup.server.moderation.CheckedContent
 import com.neup.server.moderation.ContentCheckStore
 import com.neup.server.post.PostRepository
 import com.neup.server.reaction.ReactionService
+import com.neup.server.sanction.SanctionService
 import com.neup.server.thanks.ThanksId
 import com.neup.server.thanks.ThanksRepository
 import com.neup.server.user.User
@@ -29,6 +30,7 @@ class CommentService(
     private val thanksRepository: ThanksRepository,
     private val reactionService: ReactionService,
     private val contentCheckStore: ContentCheckStore,
+    private val sanctionService: SanctionService,
     private val rateLimiter: RateLimiter,
     private val properties: CommentProperties,
     private val clock: Clock
@@ -106,6 +108,7 @@ class CommentService(
 
     private fun checkAuthor(author: User, postId: Long): Long {
         if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
+        sanctionService.checkCanWrite(author.id)
         val postAuthorId = postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val since = clock.instant().minus(COMMENT_LIMIT_WINDOW)
         if (commentRepository.countByAuthorIdAndCreatedAtAfter(author.id, since) >= properties.maxCommentsPerHour) {

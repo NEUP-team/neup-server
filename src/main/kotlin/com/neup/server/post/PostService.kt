@@ -8,6 +8,7 @@ import com.neup.server.common.ratelimit.RateLimiter
 import com.neup.server.moderation.CheckTarget
 import com.neup.server.moderation.CheckedContent
 import com.neup.server.moderation.ContentCheckStore
+import com.neup.server.sanction.SanctionService
 import com.neup.server.thanks.ThanksId
 import com.neup.server.thanks.ThanksRepository
 import com.neup.server.user.User
@@ -30,6 +31,7 @@ class PostService(
     private val bookmarkRepository: BookmarkRepository,
     private val postResponseAssembler: PostResponseAssembler,
     private val contentCheckStore: ContentCheckStore,
+    private val sanctionService: SanctionService,
     private val rateLimiter: RateLimiter,
     private val properties: PostProperties,
     private val clock: Clock
@@ -79,7 +81,8 @@ class PostService(
             reason = searchableTextOf(request.reason),
             nextStep = nextStepOf(request),
             guides = guidesOf(request),
-            hooks = request.hooks
+            hooks = request.hooks,
+            editedAt = clock.instant()
         )
         saveFlag(post.id, checked)
         return PostDetailResponse.from(post, userId, false, false)
@@ -176,6 +179,7 @@ class PostService(
 
     private fun checkAuthor(author: User) {
         if (author.nickname == null) throw ApiException(ErrorCode.NICKNAME_REQUIRED)
+        sanctionService.checkCanWrite(author.id)
         val since = clock.instant().minus(POST_LIMIT_WINDOW)
         if (postRepository.countByAuthorIdAndCreatedAtAfter(author.id, since) >= properties.maxPostsPerHour) {
             throw ApiException(ErrorCode.TOO_MANY_REQUESTS)
@@ -184,6 +188,7 @@ class PostService(
 
     private fun findPostToEdit(userId: Long, postId: Long): Post {
         if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        sanctionService.checkCanWrite(userId)
         // 같은 글을 동시에 고쳐도 입문 자료·빠지는 포인트 줄이 섞이지 않게 글 줄을 잠근 뒤 바꿉니다.
         val post = postRepository.findWithHiddenByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         checkMine(post, userId)

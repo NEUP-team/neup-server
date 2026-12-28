@@ -2,6 +2,7 @@ package com.neup.server.auth
 
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
+import com.neup.server.sanction.SanctionService
 import com.neup.server.user.UserRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -14,6 +15,7 @@ import java.time.Instant
 class AuthService(
     private val refreshTokenRepository: RefreshTokenRepository,
     private val userRepository: UserRepository,
+    private val sanctionService: SanctionService,
     private val accessTokenProvider: AccessTokenProvider,
     private val properties: AuthProperties,
     private val clock: Clock
@@ -50,8 +52,8 @@ class AuthService(
             refreshTokenRepository.delete(stored)
             throw ApiException(ErrorCode.INVALID_REFRESH_TOKEN)
         }
-        // 탈퇴와 재발급이 겹쳐 지우지 못하고 남은 토큰으로 로그인이 이어지지 않게 합니다.
-        if (!userRepository.existsByIdAndWithdrawnAtIsNull(stored.userId)) {
+        // 탈퇴와 재발급이 겹쳐 지우지 못하고 남은 토큰이나 이용이 정지된 사람의 토큰으로 로그인이 이어지지 않게 합니다.
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(stored.userId) || sanctionService.isBanned(stored.userId)) {
             refreshTokenRepository.deleteAllByUserId(stored.userId)
             throw ApiException(ErrorCode.INVALID_REFRESH_TOKEN)
         }
