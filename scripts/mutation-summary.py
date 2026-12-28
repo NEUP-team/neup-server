@@ -3,7 +3,7 @@ import pathlib
 import sys
 import xml.etree.ElementTree as ElementTree
 
-MAX_SURVIVORS = 50
+MAX_SURVIVORS = 300
 CAUGHT = {"KILLED", "TIMED_OUT", "MEMORY_ERROR", "RUN_ERROR"}
 
 report = pathlib.Path(sys.argv[1])
@@ -27,4 +27,4 @@ for mutation in survivors[:MAX_SURVIVORS]:
     description = mutation.findtext("description").replace("com/neup/server/", "")
     print(f"| `{place}` | {description} | {is_executed} |")
 if len(survivors) > MAX_SURVIVORS:
-    print(f"\n그 밖에 {len(survivors) - MAX_SURVIVORS}곳은 보고서 파일에 있습니다.")
+    print(f"\n그 밖에 {len(survivors) - MAX_SURVIVORS}곳이 더 있습니다.")
