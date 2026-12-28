@@ -44,6 +44,7 @@ class MalformedQueryFilterTest(@LocalServerPort private val port: Int) {
             "/api/v1/posts?",
             "/api/v1/posts?x=1",
             "/api/v1/posts?x=%41%ea%b0%80b",
+            "/api/v1/posts?x=%0A",
             "/api/v1/posts?keyword=%EB%8A%AA+100%25&size=5"
         ]
     )
