@@ -23,6 +23,9 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: ./gradlew build
+      - name: 테스트 개수 보여 주기
+        if: ${{ !cancelled() }}
+        run: python3 scripts/test-summary.py build/test-results/test | tee -a "$GITHUB_STEP_SUMMARY"
 
   image:
     runs-on: ubuntu-latest
