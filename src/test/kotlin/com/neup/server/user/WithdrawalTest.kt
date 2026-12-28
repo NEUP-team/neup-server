@@ -8,7 +8,9 @@ import com.neup.server.auth.RefreshToken
 import com.neup.server.auth.RefreshTokenCookie
 import com.neup.server.auth.RefreshTokenRepository
 import com.neup.server.auth.TokenHasher
+import com.neup.server.comment.CommentService
 import com.neup.server.common.ApiException
+import com.neup.server.common.ErrorCode
 import com.neup.server.post.PostTestUsers
 import com.neup.server.reaction.ReactionTestActions
 import com.neup.server.thanks.ThanksService
@@ -29,6 +31,7 @@ import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request
+import org.springframework.transaction.support.TransactionTemplate
 import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
@@ -47,6 +50,8 @@ class WithdrawalTest(
     @Autowired private val jdbcTemplate: JdbcTemplate,
     @Autowired private val withdrawalService: WithdrawalService,
     @Autowired private val thanksService: ThanksService,
+    @Autowired private val commentService: CommentService,
+    @Autowired private val transactionTemplate: TransactionTemplate,
     @Autowired private val authService: AuthService,
     @Autowired private val userRepository: UserRepository,
     @Autowired private val refreshTokenRepository: RefreshTokenRepository,
@@ -310,6 +315,53 @@ class WithdrawalTest(
     }
 
     @Test
+    fun `글쓴이가 댓글을 지우면서 댓글 쓴 사람이 탈퇴해도 댓글 수를 두 번 빼지 않는다`() {
+        val authorId = users.newAuthorId()
+        val postId = actions.createPostId(authorId)
+        repeat(10) {
+            val leaverId = users.newAuthorId()
+            val commentId = actions.createCommentId(postId, leaverId)
+
+            val results = runTogether(
+                listOf(
+                    { commentService.delete(authorId, postId, commentId) },
+                    { withdrawalService.withdraw(leaverId) }
+                )
+            )
+
+            results.last().getOrThrow()
+            assertCounts(postId)
+        }
+        assertEquals(0, countOf(postId, "comment_count"))
+    }
+
+    @Test
+    fun `탈퇴가 끝나기를 기다렸다가 지우면 댓글을 남기고 되돌린 뒤에도 댓글 수가 맞는다`() {
+        val authorId = users.newAuthorId()
+        val postId = actions.createPostId(authorId)
+        val leaverId = users.newAuthorId()
+        val commentId = actions.createCommentId(postId, leaverId)
+
+        val result = Executors.newSingleThreadExecutor().use { executor ->
+            val deleting = transactionTemplate.execute {
+                withdrawalService.withdraw(leaverId)
+                val task = executor.submit(
+                    Callable { runCatching { commentService.delete(authorId, postId, commentId) } }
+                )
+                waitUntilBlocked()
+                task
+            }
+            deleting.get(30, TimeUnit.SECONDS)
+        }
+
+        assertEquals(ErrorCode.COMMENT_NOT_FOUND, (result.exceptionOrNull() as? ApiException)?.errorCode)
+        assertCounts(postId)
+        withdrawalService.restore(leaverId)
+        assertCounts(postId)
+        assertEquals(1, countOf(postId, "comment_count"))
+    }
+
+    @Test
     fun `같은 계정으로 다시 로그인하면 글과 댓글과 반응과 담아 둔 글과 닉네임이 모두 돌아온다`() {
         val providerUserId = UUID.randomUUID().toString()
         val leaverId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
@@ -435,6 +487,19 @@ class WithdrawalTest(
             executor.invokeAll(tasks.map { task -> Callable { runCatching { task() } } })
                 .map { it.get(30, TimeUnit.SECONDS) }
         }
+
+    private fun waitUntilBlocked() {
+        val deadline = Instant.now().plusSeconds(10)
+        while (Instant.now().isBefore(deadline)) {
+            val blocked = jdbcTemplate.queryForObject(
+                "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+                Int::class.java
+            ) ?: 0
+            if (blocked > 0) return
+            Thread.sleep(20)
+        }
+        error("잠금을 기다리는 요청이 없음")
+    }
 
     // 저장해 둔 수가 실제로 보이는 반응의 수와 같은지 확인합니다.
     private fun assertCounts(postId: Long) {
