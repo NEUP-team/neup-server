@@ -1,0 +1,47 @@
+name: Mutation test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    # 틀리면 보안 사고나 데이터 손실로 이어지는 코드입니다. 바꾸면 build.gradle.kts의 mutationTargets도 함께 바꿉니다.
+    paths:
+      - src/*/kotlin/com/neup/server/auth/**
+      - src/*/kotlin/com/neup/server/common/proxy/**
+      - src/*/kotlin/com/neup/server/common/ratelimit/**
+      - src/*/kotlin/com/neup/server/moderation/Word*
+      - src/*/kotlin/com/neup/server/purge/**
+      - .github/workflows/mutation.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: 고친 파일만 검사 (버튼으로 실행하면 모두 검사)
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            MUTATION_FILES="$(git diff --name-only --diff-filter=d HEAD^1 HEAD)"
+            export MUTATION_FILES
+          fi
+          ./gradlew mutationTest
+      - name: 알아채지 못한 곳 보여 주기
+        if: ${{ !cancelled() }}
+        run: python3 scripts/mutation-summary.py build/reports/mutation/mutations.xml | tee -a "$GITHUB_STEP_SUMMARY"
