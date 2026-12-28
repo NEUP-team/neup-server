@@ -17,6 +17,7 @@ import org.springframework.data.domain.Limit
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.text.Normalizer
 import java.time.Clock
 import java.time.Duration
 
@@ -48,9 +49,9 @@ class PostService(
         checkAuthor(author)
         val post = Post(
             author = author,
-            subjectName = request.subjectName.trim(),
+            subjectName = searchableTextOf(request.subjectName),
             category = request.category,
-            reason = request.reason.trim(),
+            reason = searchableTextOf(request.reason),
             nextStep = nextStepOf(request),
             guides = guidesOf(request),
             hooks = request.hooks,
@@ -73,9 +74,9 @@ class PostService(
     fun edit(userId: Long, postId: Long, request: PostRequest, checked: CheckedContent): PostDetailResponse {
         val post = findPostToEdit(userId, postId)
         post.edit(
-            subjectName = request.subjectName.trim(),
+            subjectName = searchableTextOf(request.subjectName),
             category = request.category,
-            reason = request.reason.trim(),
+            reason = searchableTextOf(request.reason),
             nextStep = nextStepOf(request),
             guides = guidesOf(request),
             hooks = request.hooks
@@ -95,14 +96,29 @@ class PostService(
     }
 
     @Transactional(readOnly = true)
-    fun getPage(category: PostCategory?, hook: PostHook?, viewerId: Long?, page: Int, size: Int): PostPageResponse {
-        val totalCount = postRepository.countPosts(category, hook)
-        val totalPages = Math.ceilDiv(totalCount, size).toInt()
-        // 있는 페이지만 조회해, 아주 큰 번호를 보내도 DB가 글을 끝까지 건너뛰며 읽지 않게 합니다.
-        if (page > totalPages) return PostPageResponse(emptyList(), page, totalPages, totalCount)
-        val posts = postRepository.findPage(category, hook, PageRequest.of(page - 1, size))
-        val items = postResponseAssembler.assemble(posts, viewerId)
-        return PostPageResponse(items, page, totalPages, totalCount)
+    fun getPage(category: PostCategory?, hook: PostHook?, viewerId: Long?, page: Int, size: Int): PostPageResponse =
+        toPageResponse(postRepository.countPosts(category, hook), viewerId, page, size) {
+            postRepository.findPage(category, hook, PageRequest.of(page - 1, size))
+        }
+
+    @Transactional(readOnly = true)
+    fun search(
+        keyword: String,
+        category: PostCategory?,
+        hook: PostHook?,
+        viewerId: Long?,
+        page: Int,
+        size: Int
+    ): PostPageResponse {
+        val words = PostSearchWords.of(keyword).toTypedArray()
+        if (words.isEmpty()) throw ApiException(ErrorCode.INVALID_REQUEST)
+        val totalCount = postRepository.countSearched(words, category?.name, hook?.name)
+        return toPageResponse(totalCount, viewerId, page, size) {
+            val offset = (page - 1L) * size
+            val postIds = postRepository.findSearchedIds(words, category?.name, hook?.name, size, offset)
+            val postsById = postRepository.findActiveByIds(postIds).associateBy { it.id }
+            postIds.mapNotNull { postsById[it] }
+        }
     }
 
     @Transactional(readOnly = true)
@@ -184,6 +200,13 @@ class PostService(
     private fun guidesOf(request: PostRequest): List<PostGuide> =
         request.guides.map { guide -> PostGuide(guide.kind, guide.title.trim(), guide.url) }
 
+    // 자모가 풀린 한글은 보기에는 같아도 검색에 걸리지 않으므로 합쳐서 저장합니다. 드물게 더 길어지는 글자는 저장할 수 있는 길이를 넘을 수 있어 그대로 둡니다.
+    private fun searchableTextOf(text: String): String {
+        val trimmed = text.trim()
+        val composed = Normalizer.normalize(trimmed, Normalizer.Form.NFC)
+        return if (composed.length > trimmed.length) trimmed else composed
+    }
+
     private fun nextStepOf(request: PostRequest): String? = request.nextStep?.trim()?.ifEmpty { null }
 
     // 고치기·지우기를 반복해 글 목록·새 소식을 흔들지 못하게 사용자 단위로 막습니다.
@@ -201,6 +224,20 @@ class PostService(
 
     // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
     private fun fetchSizeOf(size: Int): Int = size + 1
+
+    private fun toPageResponse(
+        totalCount: Long,
+        viewerId: Long?,
+        page: Int,
+        size: Int,
+        findPosts: () -> List<Post>
+    ): PostPageResponse {
+        val totalPages = Math.ceilDiv(totalCount, size).toInt()
+        // 있는 페이지만 조회해, 아주 큰 번호를 보내도 DB가 글을 끝까지 건너뛰며 읽지 않게 합니다.
+        if (page > totalPages) return PostPageResponse(emptyList(), page, totalPages, totalCount)
+        val items = postResponseAssembler.assemble(findPosts(), viewerId)
+        return PostPageResponse(items, page, totalPages, totalCount)
+    }
 
     private fun toListResponse(posts: List<Post>, viewerId: Long?, size: Int): PostListResponse {
         val pagePosts = posts.take(size)

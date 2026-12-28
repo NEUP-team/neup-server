@@ -10,12 +10,14 @@ import org.springframework.http.HttpHeaders
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import java.net.URI
 
 @SpringBootTest(
     properties = [
         "neup.rate-limit.auth-per-minute=2",
         "neup.rate-limit.write-per-minute=3",
-        "neup.rate-limit.read-per-minute=4"
+        "neup.rate-limit.read-per-minute=4",
+        "neup.rate-limit.search-per-minute=2"
     ]
 )
 @AutoConfigureMockMvc
@@ -47,6 +49,21 @@ class RateLimitFilterTest(@Autowired private val mockMvc: MockMvc) {
         }
         mockMvc.get("/api/v1/unknown") { with { it.apply { remoteAddr = ip } } }.andExpect {
             status { isNotFound() }
+        }
+    }
+
+    @Test
+    fun `검색은 주소와 상관없이 읽기와 따로 더 낮은 한도로 막는다`() {
+        val ip = "203.0.113.6"
+        listOf("/api/v1/posts?keyword=a", "/api/v1/posts/?%6Beyword=b").forEach { path ->
+            mockMvc.get(URI.create(path)) { with { it.apply { remoteAddr = ip } } }
+        }
+        mockMvc.get("/api/v1/posts?keyword=c") { with { it.apply { remoteAddr = ip } } }.andExpect {
+            status { isTooManyRequests() }
+            header { exists(HttpHeaders.RETRY_AFTER) }
+        }
+        mockMvc.get("/api/v1/posts") { with { it.apply { remoteAddr = ip } } }.andExpect {
+            status { isOk() }
         }
     }
 

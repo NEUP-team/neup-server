@@ -7,5 +7,6 @@ data class RateLimitProperties(
     val authPerMinute: Int,
     val writePerMinute: Int,
     val readPerMinute: Int,
+    val searchPerMinute: Int,
     val maxTrackedClients: Int
 )

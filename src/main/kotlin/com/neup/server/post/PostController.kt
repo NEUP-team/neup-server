@@ -1,9 +1,12 @@
 package com.neup.server.post
 
 import com.neup.server.auth.userId
+import com.neup.server.common.validation.TextPatterns
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Pattern
+import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -41,10 +44,15 @@ class PostController(
     fun getPosts(
         @RequestParam(required = false) category: PostCategory?,
         @RequestParam(required = false) hook: PostHook?,
+        @RequestParam(required = false) @Size(max = 30) @Pattern(regexp = TextPatterns.SINGLE_LINE) keyword: String?,
         @AuthenticationPrincipal jwt: Jwt?,
         @RequestParam(defaultValue = "1") @Min(1) page: Int,
         @RequestParam(defaultValue = "20") @Min(1) @Max(50) size: Int
-    ): PostPageResponse = postService.getPage(category, hook, jwt?.userId(), page, size)
+    ): PostPageResponse {
+        val viewerId = jwt?.userId()
+        if (keyword == null) return postService.getPage(category, hook, viewerId, page, size)
+        return postService.search(keyword, category, hook, viewerId, page, size)
+    }
 
     @GetMapping("/{postId}")
     fun getPost(

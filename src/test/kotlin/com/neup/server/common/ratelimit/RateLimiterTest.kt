@@ -62,6 +62,7 @@ class RateLimiterTest {
         authPerMinute = 1,
         writePerMinute = 1,
         readPerMinute = 1,
+        searchPerMinute = 1,
         maxTrackedClients = maxTrackedClients
     )
 
