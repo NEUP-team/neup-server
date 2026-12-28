@@ -27,6 +27,7 @@ class PostService(
     private val userRepository: UserRepository,
     private val thanksRepository: ThanksRepository,
     private val bookmarkRepository: BookmarkRepository,
+    private val postResponseAssembler: PostResponseAssembler,
     private val contentCheckStore: ContentCheckStore,
     private val rateLimiter: RateLimiter,
     private val properties: PostProperties,
@@ -94,13 +95,13 @@ class PostService(
     }
 
     @Transactional(readOnly = true)
-    fun getPage(category: PostCategory?, hook: PostHook?, page: Int, size: Int): PostPageResponse {
+    fun getPage(category: PostCategory?, hook: PostHook?, viewerId: Long?, page: Int, size: Int): PostPageResponse {
         val totalCount = postRepository.countPosts(category, hook)
         val totalPages = Math.ceilDiv(totalCount, size).toInt()
         // 있는 페이지만 조회해, 아주 큰 번호를 보내도 DB가 글을 끝까지 건너뛰며 읽지 않게 합니다.
         if (page > totalPages) return PostPageResponse(emptyList(), page, totalPages, totalCount)
         val posts = postRepository.findPage(category, hook, PageRequest.of(page - 1, size))
-        val items = posts.map { post -> PostResponse.from(post) }
+        val items = postResponseAssembler.assemble(posts, viewerId)
         return PostPageResponse(items, page, totalPages, totalCount)
     }
 
@@ -110,18 +111,18 @@ class PostService(
         // 토큰은 맞지만 사용자가 없으면(지워지거나 탈퇴한 계정) 내 정보와 같이 로그인부터 다시 하게 합니다.
         if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
         val posts = postRepository.findPageWithHiddenByAuthorId(userId, cursorId, Limit.of(fetchSizeOf(size)))
-        return toListResponse(posts, size)
+        return toListResponse(posts, userId, size)
     }
 
     // 소개한 사람 조회와 같은 기준으로, 보이는 글이 없는 사람은 없는 사람과 같게 404로 답합니다.
     @Transactional(readOnly = true)
-    fun getUserPage(authorId: Long, cursor: String?, size: Int): PostListResponse {
+    fun getUserPage(authorId: Long, viewerId: Long?, cursor: String?, size: Int): PostListResponse {
         val cursorId = CursorParser.parseId(cursor)
         if (!postRepository.existsVisibleByAuthorId(authorId)) {
             throw ApiException(ErrorCode.USER_NOT_FOUND)
         }
         val posts = postRepository.findPageByAuthorId(authorId, cursorId, Limit.of(fetchSizeOf(size)))
-        return toListResponse(posts, size)
+        return toListResponse(posts, viewerId, size)
     }
 
     @Transactional(readOnly = true)
@@ -148,7 +149,8 @@ class PostService(
         )
         val pageRanks = ranks.take(size)
         val postsById = postRepository.findActiveByIds(pageRanks.map { rank -> rank.postId }).associateBy { it.id }
-        val items = pageRanks.mapNotNull { rank -> postsById[rank.postId] }.map { PostResponse.from(it) }
+        val pagePosts = pageRanks.mapNotNull { rank -> postsById[rank.postId] }
+        val items = postResponseAssembler.assemble(pagePosts, viewerId)
         val nextCursor = if (ranks.size > size) cursorOf(pageRanks.last()) else null
         return PostListResponse(items, nextCursor)
     }
@@ -200,10 +202,10 @@ class PostService(
     // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
     private fun fetchSizeOf(size: Int): Int = size + 1
 
-    private fun toListResponse(posts: List<Post>, size: Int): PostListResponse {
+    private fun toListResponse(posts: List<Post>, viewerId: Long?, size: Int): PostListResponse {
         val pagePosts = posts.take(size)
         val nextCursor = if (posts.size > size) pagePosts.last().id.toString() else null
-        val items = pagePosts.map { post -> PostResponse.from(post) }
+        val items = postResponseAssembler.assemble(pagePosts, viewerId)
         return PostListResponse(items, nextCursor)
     }
 

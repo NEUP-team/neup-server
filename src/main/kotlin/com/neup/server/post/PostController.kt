@@ -41,9 +41,10 @@ class PostController(
     fun getPosts(
         @RequestParam(required = false) category: PostCategory?,
         @RequestParam(required = false) hook: PostHook?,
+        @AuthenticationPrincipal jwt: Jwt?,
         @RequestParam(defaultValue = "1") @Min(1) page: Int,
         @RequestParam(defaultValue = "20") @Min(1) @Max(50) size: Int
-    ): PostPageResponse = postService.getPage(category, hook, page, size)
+    ): PostPageResponse = postService.getPage(category, hook, jwt?.userId(), page, size)
 
     @GetMapping("/{postId}")
     fun getPost(

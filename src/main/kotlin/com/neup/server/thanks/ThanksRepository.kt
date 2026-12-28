@@ -22,6 +22,9 @@ interface ThanksRepository : JpaRepository<Thanks, ThanksId> {
     @Query("select t.id.userId from Thanks t where t.id.postId = :postId and t.id.userId in :userIds")
     fun findUserIdsByPostIdAndUserIdIn(postId: Long, userIds: Collection<Long>): List<Long>
 
+    @Query("select t.id.postId from Thanks t where t.id.userId = :userId and t.id.postId in :postIds")
+    fun findPostIdsByUserIdAndPostIdIn(userId: Long, postIds: Collection<Long>): List<Long>
+
     @Modifying
     @Query("delete from Thanks t where t.id.postId = :postId and t.id.userId = :userId")
     fun deleteByPostIdAndUserId(postId: Long, userId: Long): Int
