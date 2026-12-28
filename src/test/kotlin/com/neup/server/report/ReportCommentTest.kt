@@ -50,6 +50,19 @@ class ReportCommentTest(
     }
 
     @Test
+    fun `최애를 깎아내리는 댓글로 신고하면 그 사유가 남는다`() {
+        val postId = createPostId(users.newAuthorId())
+        val commentId = createCommentId(postId, users.newAuthorId(), "이걸 왜 좋아해요?")
+        val reporterId = users.newUserId()
+
+        reportComment(postId, commentId, reporterId, """{"reason":"SUBJECT_BASHING"}""").andExpect {
+            status { isNoContent() }
+        }
+
+        assertEquals(ReportReason.SUBJECT_BASHING, reportsOf(reporterId).single().reason)
+    }
+
+    @Test
     fun `신고한 댓글을 쓴 사람이나 글쓴이가 지워도 신고와 내용은 남는다`() {
         val postAuthorId = users.newAuthorId()
         val postId = createPostId(postAuthorId)

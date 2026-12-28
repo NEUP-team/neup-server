@@ -63,6 +63,17 @@ class ReportPostTest(
     }
 
     @Test
+    fun `모든 신고 사유가 그대로 남는다`() {
+        val postId = createPostId(users.newAuthorId())
+
+        ReportReason.entries.forEach { reason ->
+            val reporterId = users.newUserId()
+            reportPost(postId, reporterId, """{"reason":"$reason"}""").andExpect { status { isNoContent() } }
+            assertEquals(reason, reportsOf(reporterId).single().reason)
+        }
+    }
+
+    @Test
     fun `설명이 없거나 공백뿐이면 설명 없이 남는다`() {
         val postId = createPostId(users.newAuthorId())
         val firstReporterId = users.newUserId()

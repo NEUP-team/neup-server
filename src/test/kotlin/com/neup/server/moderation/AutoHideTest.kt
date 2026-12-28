@@ -259,6 +259,22 @@ class AutoHideTest(
     }
 
     @Test
+    fun `최애를 깎아내린다는 신고도 다른 사유와 합쳐 5명이면 댓글을 숨긴다`() {
+        val postId = actions.createPostId(users.newAuthorId())
+        val commentId = actions.createCommentId(postId, users.newAuthorId())
+        repeat(3) { reportComment(postId, commentId, newOldUserId(), ReportReason.SUBJECT_BASHING) }
+        reportComment(postId, commentId, newOldUserId())
+        assertNull(hiddenContentRepository.findByPostIdAndCommentId(postId, commentId))
+
+        reportComment(postId, commentId, newOldUserId(), ReportReason.SUBJECT_BASHING)
+
+        val hidden = assertNotNull(hiddenContentRepository.findByPostIdAndCommentId(postId, commentId))
+        assertEquals(HiddenContentStatus.HIDDEN, hidden.status)
+        assertEquals("SUBJECT_BASHING 4, SPAM 1", hidden.reportReasons)
+        assertEquals(0, commentCountOf(postId))
+    }
+
+    @Test
     fun `댓글 신고는 글 신고 수에 더하지 않는다`() {
         val postId = actions.createPostId(users.newAuthorId())
         val commentId = actions.createCommentId(postId, users.newAuthorId())
@@ -340,8 +356,13 @@ class AutoHideTest(
         report("/api/v1/posts/$postId/reports", reporterId, reason)
     }
 
-    private fun reportComment(postId: Long, commentId: Long, reporterId: Long) {
-        report("/api/v1/posts/$postId/comments/$commentId/reports", reporterId, ReportReason.SPAM)
+    private fun reportComment(
+        postId: Long,
+        commentId: Long,
+        reporterId: Long,
+        reason: ReportReason = ReportReason.SPAM
+    ) {
+        report("/api/v1/posts/$postId/comments/$commentId/reports", reporterId, reason)
     }
 
     private fun report(path: String, reporterId: Long, reason: ReportReason) {
