@@ -3,6 +3,7 @@ kotlin = "2.4.21"
 spring-boot = "4.2.1"
 spring-dependency-management = "1.1.7"
 sentry = "8.69.1"
+jacoco = "0.8.16"
 
 [libraries]
 spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
