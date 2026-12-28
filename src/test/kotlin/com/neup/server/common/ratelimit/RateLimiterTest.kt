@@ -32,6 +32,17 @@ class RateLimiterTest {
     }
 
     @Test
+    fun `같은 1분이 끝날 때까지는 다시 받지 않는다`() {
+        val clock = MutableClock(start)
+        val limiter = RateLimiter(properties(maxTrackedClients = 10), clock)
+        assertTrue(limiter.tryAcquire("a", 1))
+        clock.now = start.plusSeconds(49)
+        assertFalse(limiter.tryAcquire("a", 1))
+        clock.now = start.plusSeconds(50)
+        assertTrue(limiter.tryAcquire("a", 1))
+    }
+
+    @Test
     fun `추적 중인 클라이언트가 가득 차면 지난 기록을 지우고 그래도 차 있으면 새 클라이언트를 막는다`() {
         val clock = MutableClock(start)
         val limiter = RateLimiter(properties(maxTrackedClients = 1), clock)
