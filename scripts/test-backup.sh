@@ -80,7 +80,7 @@ query "$SOURCE" "
 output=$(run_backup) || fail "정상 백업이 실패했습니다. $output"
 grep --quiet "되살리기를 확인했습니다: 사용자 2명, 소개 글 1개" <<<"$output" || fail "정상 백업의 출력이 다릅니다. $output"
 if grep --quiet --extended-regexp "$PASSWORD|늪지기|test-token" <<<"$output"; then fail "로그에 비밀 값이나 개인정보가 있습니다."; fi
-dump=$(find "$SAVE_DIR" -name 'neup-*.dump')
+dump="$SAVE_DIR/saved.dump"
 [[ -s "$dump" ]] || fail "저장된 백업이 없습니다."
 
 start_database "$RESTORED" 127.0.0.1::5432
