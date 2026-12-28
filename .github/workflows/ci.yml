@@ -2,23 +2,30 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches:
-      - develop
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       LC_ALL: C.UTF-8
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: ./gradlew build
+      - name: 테스트 개수 보여 주기
+        if: ${{ !cancelled() }}
+        run: python3 scripts/test-summary.py build/test-results/test | tee -a "$GITHUB_STEP_SUMMARY"
 
   image:
     runs-on: ubuntu-latest
@@ -37,7 +44,9 @@ jobs:
           --health-interval 2s
           --health-retries 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: docker build --tag neup-server .
       - name: 운영과 같은 메모리로 켜지는지 확인
         run: |
@@ -61,5 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: scripts/test-backup.sh

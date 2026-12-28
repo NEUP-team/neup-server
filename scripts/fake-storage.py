@@ -3,11 +3,13 @@ import base64
 import hashlib
 import json
 import pathlib
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
-SAVE_DIR = pathlib.Path(sys.argv[2])
+SAVE_FILE = pathlib.Path(sys.argv[2]) / "saved.dump"
+BACKUP_NAME = re.compile(r"neup-\d{8}T\d{6}Z\.dump")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -32,7 +34,9 @@ class Handler(BaseHTTPRequestHandler):
         if bucket == "broken":
             content = content[:-1]
         name = parse_qs(url.query)["name"][0]
-        (SAVE_DIR / pathlib.Path(name).name).write_bytes(content)
+        if not BACKUP_NAME.fullmatch(name):
+            return self.respond(400, {})
+        SAVE_FILE.write_bytes(content)
         md5 = base64.b64encode(hashlib.md5(content).digest()).decode()
         self.respond(200, {"name": name, "md5Hash": md5})
 
