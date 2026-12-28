@@ -17,6 +17,10 @@ private const val NAME_MATCHES = "strpos($SEARCH_NAME, w.word) > 0"
 
 // 한 글자는 빠진 이유 대부분에 들어 있어 이름에서만 찾습니다.
 private const val REASON_MATCHES = "char_length(w.word) > 1 and strpos(lower(p.reason), w.word) > 0"
+
+// 순서를 정할 때는 단어마다 글자를 다시 바꾸지 않게, offset 0으로 글마다 한 번만 바꿔 둔 값(t)과 비교합니다.
+private const val RANK_NAME_MATCHES = "strpos(t.name, w.word) > 0"
+private const val RANK_REASON_MATCHES = "char_length(w.word) > 1 and strpos(t.reason, w.word) > 0"
 private const val SEARCH_WORDS = "unnest(cast(:words as text[])) as w(word)"
 private const val SEARCH_CONDITION = """
     p.deleted_at is null and p.hidden_at is null
@@ -106,19 +110,23 @@ interface PostRepository : JpaRepository<Post, Long> {
     @Query(value = "select count(*) from posts p where $SEARCH_CONDITION", nativeQuery = true)
     fun countSearched(words: Array<String>, category: String?, hook: String?): Long
 
-    // 이름에 맞은 단어가 많은 글, 이름이 검색어에 가까운(짧은) 글, 빠진 이유에 맞은 단어가 많은 글, 최신 글 순서입니다.
+    // 이름과 빠진 이유를 합쳐 맞은 단어가 많은 글, 이름에 맞은 단어가 많은 글, 이름이 검색어에 가까운(짧은) 글,
+    // 빠진 이유에 맞은 단어가 많은 글, 최신 글 순서입니다.
     @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
     @Query(
         value = """
         select p.id from posts p
+        cross join lateral (select $SEARCH_NAME as name, lower(p.reason) as reason offset 0) t
         cross join lateral (
-            select count(*) filter (where $NAME_MATCHES) as name_count,
-                   count(*) filter (where $REASON_MATCHES) as reason_count
+            select count(*) filter (where $RANK_NAME_MATCHES or ($RANK_REASON_MATCHES)) as word_count,
+                   count(*) filter (where $RANK_NAME_MATCHES) as name_count,
+                   count(*) filter (where $RANK_REASON_MATCHES) as reason_count
             from $SEARCH_WORDS
         ) m
         where $SEARCH_CONDITION
-        order by m.name_count desc,
-                 case when m.name_count > 0 then char_length($SEARCH_NAME) end,
+        order by m.word_count desc,
+                 m.name_count desc,
+                 case when m.name_count > 0 then char_length(t.name) end,
                  m.reason_count desc,
                  p.id desc
         limit :limit offset :offset

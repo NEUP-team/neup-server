@@ -41,7 +41,7 @@ class SearchPostsTest(
     }
 
     @Test
-    fun `이름에 맞은 단어가 많은 글, 빠진 이유에 맞은 단어가 많은 글 순서로 준다`() {
+    fun `맞은 단어가 많은 글부터, 그 수가 같으면 이름에 맞은 글부터 준다`() {
         val bothInReasonId = createPostId("뜨개질", reason = "귀여운 인형을 만들어요")
         val oneInNameId = createPostId("인형 모으기")
         val bothInNameId = createPostId("귀여운 토끼 인형")
@@ -49,7 +49,7 @@ class SearchPostsTest(
         createPostId("야구", reason = "시원해요")
         val oneInEachId = createPostId("인형 만들기", reason = "귀여운 것이 좋아요")
 
-        assertFound("귀여운 인형", listOf(bothInNameId, oneInEachId, oneInNameId, bothInReasonId, oneInReasonId))
+        assertFound("귀여운 인형", listOf(bothInNameId, oneInEachId, bothInReasonId, oneInNameId, oneInReasonId))
     }
 
     @Test
