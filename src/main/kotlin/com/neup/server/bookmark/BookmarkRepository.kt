@@ -10,6 +10,9 @@ interface BookmarkRepository : JpaRepository<Bookmark, Long> {
 
     fun existsByPostIdAndUserId(postId: Long, userId: Long): Boolean
 
+    @Query("select b.post.id from Bookmark b where b.userId = :userId and b.post.id in :postIds")
+    fun findPostIdsByUserIdAndPostIdIn(userId: Long, postIds: Collection<Long>): List<Long>
+
     @Query(
         """
         select count(b) from Bookmark b

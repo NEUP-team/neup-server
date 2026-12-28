@@ -6,7 +6,7 @@ import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
 import com.neup.server.post.PostListResponse
 import com.neup.server.post.PostRepository
-import com.neup.server.post.PostResponse
+import com.neup.server.post.PostResponseAssembler
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.data.domain.Limit
@@ -20,6 +20,7 @@ class BookmarkService(
     private val bookmarkRepository: BookmarkRepository,
     private val postRepository: PostRepository,
     private val userRepository: UserRepository,
+    private val postResponseAssembler: PostResponseAssembler,
     private val rateLimiter: RateLimiter,
     private val properties: BookmarkProperties,
     private val clock: Clock
@@ -53,7 +54,7 @@ class BookmarkService(
         val pageBookmarks = bookmarks.take(size)
         // 커서는 글 번호가 아니라 담은 순서이므로 담아 둔 줄의 번호를 씁니다.
         val nextCursor = if (bookmarks.size > size) pageBookmarks.last().id.toString() else null
-        val items = pageBookmarks.map { bookmark -> PostResponse.from(bookmark.post) }
+        val items = postResponseAssembler.assemble(pageBookmarks.map { it.post }, userId)
         return PostListResponse(items, nextCursor)
     }
 
