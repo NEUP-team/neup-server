@@ -63,9 +63,29 @@ tasks.bootRun {
     systemProperty("spring.profiles.active", "local")
 }
 
+// 틀리면 보안 사고나 데이터 손실로 이어지는 코드입니다. 바꾸면 mutation.yml의 paths도 함께 바꿉니다. 빠뜨리면 MutationTargetTest가 실패합니다.
+val mutationTargets = listOf(
+    "com.neup.server.auth.*",
+    "com.neup.server.comment.CommentService*",
+    "com.neup.server.comment.CommentWriteService*",
+    "com.neup.server.common.proxy.*",
+    "com.neup.server.common.ratelimit.*",
+    "com.neup.server.common.requestsize.*",
+    "com.neup.server.moderation.*",
+    "com.neup.server.post.PostService*",
+    "com.neup.server.post.PostWriteService*",
+    "com.neup.server.purge.*",
+    "com.neup.server.reaction.ReactionService*",
+    "com.neup.server.report.ReportService*",
+    "com.neup.server.user.UserService*",
+    "com.neup.server.user.WithdrawalService*"
+)
+
 tasks.withType<Test> {
     useJUnitPlatform()
     systemProperty("spring.profiles.active", "test")
+    systemProperty("mutation.targets", mutationTargets.joinToString(","))
+    inputs.file(".github/workflows/mutation.yml")
 }
 
 jacoco {
@@ -78,21 +98,31 @@ tasks.jacocoTestReport {
     }
 }
 
-// 틀리면 보안 사고나 데이터 손실로 이어지는 코드입니다. 바꾸면 mutation.yml의 paths도 함께 바꿉니다.
-val mutationTargets = listOf(
-    "com.neup.server.auth.*",
-    "com.neup.server.common.proxy.*",
-    "com.neup.server.common.ratelimit.*",
-    "com.neup.server.moderation.Word*",
-    "com.neup.server.purge.*"
-)
-
-// 고친 파일만 검사하면 빨리 끝나므로, PR에서는 고친 파일 목록을 받습니다. 대상에 맞는 파일이 없으면 모두 검사합니다.
-val changedMutationTargets = providers.environmentVariable("MUTATION_FILES").getOrElse("").lines()
-    .filter { it.startsWith("src/main/kotlin/") && it.endsWith(".kt") }
+// 고친 파일만 검사하면 빨리 끝나므로, PR에서는 고친 파일 목록을 받습니다. 테스트만 고친 패키지는 그 패키지의 대상을, 목록이 없으면 전체를 검사합니다.
+val changedMutationFiles = providers.environmentVariable("MUTATION_FILES").getOrElse("").lines()
+    .filter { it.endsWith(".kt") }
+val changedMutationTargets = changedMutationFiles
+    .filter { it.startsWith("src/main/kotlin/") }
     .map { it.removePrefix("src/main/kotlin/").removeSuffix(".kt").replace('/', '.') }
     .filter { name -> mutationTargets.any { name.startsWith(it.removeSuffix("*")) } }
     .map { "$it*" }
+val changedTestPackages = changedMutationFiles
+    .filter { it.startsWith("src/test/kotlin/") }
+    .map { it.removePrefix("src/test/kotlin/").substringBeforeLast("/").replace('/', '.') }
+val changedTestTargets = mutationTargets
+    .filter { target -> changedTestPackages.any { "$it.".startsWith("${target.substringBeforeLast(".")}.") } }
+    .filterNot { target -> changedMutationTargets.any { it.startsWith(target.substringBeforeLast(".")) } }
+val selectedMutationTargets = (changedMutationTargets + changedTestTargets).ifEmpty { mutationTargets }
+
+// 서버 전체의 테스트를 쓰면 너무 오래 걸려, 검사할 코드와 같은 패키지의 테스트와 그 코드를 확인하는 다른 패키지의 테스트만 씁니다.
+val relatedMutationTests = mapOf(
+    "com.neup.server.comment" to listOf("com.neup.server.moderation.ContentCheckTest", "com.neup.server.reaction.*"),
+    "com.neup.server.post" to listOf("com.neup.server.moderation.ContentCheckTest"),
+    "com.neup.server.report" to listOf("com.neup.server.moderation.AutoHideTest"),
+    "com.neup.server.user" to listOf("com.neup.server.auth.OAuth2LoginTest")
+)
+val mutationTests = selectedMutationTargets.map { it.substringBeforeLast(".") }.distinct()
+    .flatMap { listOf("$it.*") + relatedMutationTests[it].orEmpty() }
 
 tasks.register<JavaExec>("mutationTest") {
     group = "verification"
@@ -109,8 +139,8 @@ tasks.register<JavaExec>("mutationTest") {
         "--mutableCodePaths", mainClasses.joinToString(","),
         "--sourceDirs", file("src/main/kotlin"),
         "--reportDir", reportDirectory,
-        "--targetClasses", changedMutationTargets.ifEmpty { mutationTargets }.joinToString(","),
-        "--targetTests", mutationTargets.joinToString(","),
+        "--targetClasses", selectedMutationTargets.joinToString(","),
+        "--targetTests", mutationTests.joinToString(","),
         // Kotlin이 자동으로 넣는 null 검사와 로그는 바꿔도 의미가 없어 뺍니다.
         "--avoidCallsTo", "kotlin.jvm.internal,org.slf4j",
         "--jvmArgs", "-Dspring.profiles.active=test,-Xmx1g",

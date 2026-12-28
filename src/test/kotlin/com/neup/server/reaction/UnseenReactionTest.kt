@@ -137,6 +137,14 @@ class UnseenReactionTest(
             status { isUnauthorized() }
             jsonPath("$.code") { value("UNAUTHORIZED") }
         }
+        mockMvc.get("/api/v1/users/me/reactions") { users.bearer(this, Long.MAX_VALUE) }.andExpect {
+            status { isUnauthorized() }
+            jsonPath("$.code") { value("UNAUTHORIZED") }
+        }
+        mockMvc.post("/api/v1/users/me/reactions/1/read") { users.bearer(this, Long.MAX_VALUE) }.andExpect {
+            status { isUnauthorized() }
+            jsonPath("$.code") { value("UNAUTHORIZED") }
+        }
     }
 
     private fun unseenCount(userId: Long): ResultActionsDsl =

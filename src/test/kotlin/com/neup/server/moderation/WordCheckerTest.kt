@@ -38,6 +38,12 @@ class WordCheckerTest {
     }
 
     @Test
+    fun `모음 ㅏ가 든 말도 풀어 쓴 자모를 합친다`() {
+        assertTrue("가나다" in WordVariants.of("ㄱㅏㄴㅏㄷㅏ"))
+        assertTrue("간다" in WordVariants.of("ㄱㅏㄴㄷㅏ"))
+    }
+
+    @Test
     fun `글자를 바꾸거나 기호, 띄어쓰기, 줄바꿈을 끼워 넣어도 막는다`() {
         listOf(
             "금1지어",

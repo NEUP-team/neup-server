@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -52,6 +54,21 @@ class UserServiceTest(@Autowired private val userService: UserService) {
 
         val error = assertFailsWith<ApiException> { userService.changeNickname(otherUserId, nickname) }
         assertEquals(ErrorCode.NICKNAME_DUPLICATED, error.errorCode)
+    }
+
+    @Test
+    fun `여러 사람이 동시에 같은 닉네임을 정하면 한 명만 되고 나머지는 NICKNAME_DUPLICATED다`() {
+        val nickname = uniqueNickname()
+        val userIds = List(8) { userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id }
+        val executor = Executors.newFixedThreadPool(8)
+        val tasks = userIds.map { userId -> Callable { runCatching { userService.changeNickname(userId, nickname) } } }
+
+        val results = executor.invokeAll(tasks).map { it.get() }
+        executor.shutdown()
+
+        assertEquals(1, results.count { it.isSuccess })
+        val errorCodes = results.mapNotNull { it.exceptionOrNull() }.map { (it as? ApiException)?.errorCode }
+        assertEquals(List(7) { ErrorCode.NICKNAME_DUPLICATED }, errorCodes)
     }
 
     @Test

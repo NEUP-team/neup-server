@@ -1,6 +1,8 @@
 package com.neup.server.report
 
 import com.neup.server.TestcontainersConfiguration
+import com.neup.server.comment.Comment
+import com.neup.server.comment.CommentRepository
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
 import com.neup.server.post.Post
@@ -29,7 +31,8 @@ class ReportServiceTest(
     @Autowired private val reportRepository: ReportRepository,
     @Autowired private val userService: UserService,
     @Autowired private val userRepository: UserRepository,
-    @Autowired private val postRepository: PostRepository
+    @Autowired private val postRepository: PostRepository,
+    @Autowired private val commentRepository: CommentRepository
 ) {
 
     @Test
@@ -54,6 +57,23 @@ class ReportServiceTest(
 
         val exception = assertThrows<ApiException> {
             reportService.reportPost(reporterId, newPostId(authorId), ReportRequest(ReportReason.SPAM))
+        }
+
+        assertEquals(ErrorCode.TOO_MANY_REQUESTS, exception.errorCode)
+        assertEquals(20, reportsOf(reporterId).size)
+    }
+
+    @Test
+    fun `글을 20번 신고했으면 댓글 신고도 429로 막는다`() {
+        val authorId = newUserId()
+        val reporterId = newUserId()
+        val recentAt = Instant.now().minus(Duration.ofHours(1))
+        val postId = newPostId(authorId)
+        val commentId = newCommentId(authorId, postId)
+        repeat(20) { saveReport(reporterId, newPostId(authorId), recentAt) }
+
+        val exception = assertThrows<ApiException> {
+            reportService.reportComment(reporterId, postId, commentId, ReportRequest(ReportReason.SPAM))
         }
 
         assertEquals(ErrorCode.TOO_MANY_REQUESTS, exception.errorCode)
@@ -117,6 +137,11 @@ class ReportServiceTest(
         reportRepository.findAll().filter { report -> report.reporterId == reporterId }
 
     private fun newUserId(): Long = userService.findOrCreate(AuthProvider.GOOGLE, UUID.randomUUID().toString()).id
+
+    private fun newCommentId(authorId: Long, postId: Long): Long {
+        val author = userRepository.findByIdOrNull(authorId) ?: error("작성자를 찾지 못함")
+        return commentRepository.save(Comment(postId, author, "댓글", Instant.now())).id
+    }
 
     private fun newPostId(authorId: Long): Long {
         val author = userRepository.findByIdOrNull(authorId) ?: error("작성자를 찾지 못함")

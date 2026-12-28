@@ -3,13 +3,22 @@ name: Mutation test
 on:
   workflow_dispatch:
   pull_request:
-    # 틀리면 보안 사고나 데이터 손실로 이어지는 코드입니다. 바꾸면 build.gradle.kts의 mutationTargets도 함께 바꿉니다.
+    # 틀리면 보안 사고나 데이터 손실로 이어지는 코드입니다. 바꾸면 build.gradle.kts의 mutationTargets도 함께 바꿉니다. 빠뜨리면 MutationTargetTest가 실패합니다.
     paths:
       - src/*/kotlin/com/neup/server/auth/**
+      - src/*/kotlin/com/neup/server/comment/CommentService*
+      - src/*/kotlin/com/neup/server/comment/CommentWriteService*
       - src/*/kotlin/com/neup/server/common/proxy/**
       - src/*/kotlin/com/neup/server/common/ratelimit/**
-      - src/*/kotlin/com/neup/server/moderation/Word*
+      - src/*/kotlin/com/neup/server/common/requestsize/**
+      - src/*/kotlin/com/neup/server/moderation/**
+      - src/*/kotlin/com/neup/server/post/PostService*
+      - src/*/kotlin/com/neup/server/post/PostWriteService*
       - src/*/kotlin/com/neup/server/purge/**
+      - src/*/kotlin/com/neup/server/reaction/ReactionService*
+      - src/*/kotlin/com/neup/server/report/ReportService*
+      - src/*/kotlin/com/neup/server/user/UserService*
+      - src/*/kotlin/com/neup/server/user/WithdrawalService*
       - .github/workflows/mutation.yml
 
 permissions:
@@ -22,7 +31,7 @@ concurrency:
 jobs:
   mutation:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     env:
       LC_ALL: C.UTF-8
     steps:
