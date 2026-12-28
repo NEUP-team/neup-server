@@ -55,5 +55,12 @@ data class PostGuideResponse(
     companion object {
         fun from(order: Int, guide: PostGuide): PostGuideResponse =
             PostGuideResponse(order, guide.kind, guide.title, guide.url)
+
+        fun firstWithPicture(guides: List<PostGuide>): PostGuideResponse? {
+            val index = guides.indexOfFirst { guide -> guide.hasPicture() }
+            if (index == -1) return null
+            val order = index + 1
+            return from(order, guides[index])
+        }
     }
 }

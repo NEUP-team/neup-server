@@ -26,7 +26,6 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @SpringBootTest
@@ -103,38 +102,51 @@ class PostListItemTest(
     }
 
     @Test
-    fun `firstGuide는 종류와 상관없이 첫 번째 입문 자료이고 글 상세의 첫 항목과 같다`() {
+    fun `firstGuide는 사진과 유튜브 영상 중 가장 앞의 자료이고 순서까지 글 상세와 같다`() {
         val authorId = users.newAuthorId()
-        val video = guide(kind = "VIDEO", title = "영상", url = "https://youtu.be/xa0nTVffjYs?t=30")
+        val youtube = guide(kind = "VIDEO", title = "유튜브", url = "https://youtu.be/xa0nTVffjYs?t=30")
+        val otherVideo = guide(kind = "VIDEO", title = "다른 영상", url = "https://example.com/video.mp4")
         val photo = guide(kind = "PHOTO", title = "사진", url = "https://example.com/photo.png")
-        val link = guide(kind = "LINK", title = "링크", url = "https://example.com/link")
-        val orders = listOf(listOf(video, photo, link), listOf(photo, link, video), listOf(link, video, photo))
-        val postIds = orders.map { guides -> createPostId(authorId, guides.joinToString(",", "[", "]")) }
+        val link = guide(kind = "LINK", title = "링크", url = "https://youtu.be/xa0nTVffjYs")
+        val guidesToOrder = listOf(
+            listOf(youtube, photo, link) to 1,
+            listOf(photo, youtube) to 1,
+            listOf(link, youtube, photo) to 2,
+            listOf(otherVideo, photo) to 2,
+            listOf(link, otherVideo, youtube) to 3
+        )
+        val postIds = guidesToOrder.map { (guides, _) -> createPostId(authorId, guides.joinToString(",", "[", "]")) }
 
-        val firstGuides = postIds.reversed().map { postId ->
-            JsonPath.read<Map<String, Any>>(getBody("/api/v1/posts/$postId", null), "$.guides[0]")
+        val expected = guidesToOrder.zip(postIds).reversed().map { (guides, postId) ->
+            val index = guides.second - 1
+            JsonPath.read<Map<String, Any>>(getBody("/api/v1/posts/$postId", null), "$.guides[$index]")
         }
-        assertEquals(listOf("LINK", "PHOTO", "VIDEO"), firstGuides.map { it["kind"] })
+        assertEquals(listOf(3, 2, 2, 1, 1), expected.map { it["order"] })
         listOf("/api/v1/posts" to null, "/api/v1/users/me/posts" to authorId).forEach { (path, viewerId) ->
-            assertEquals(firstGuides, JsonPath.read(getBody(path, viewerId), "$.items[*].firstGuide"), path)
+            assertEquals(expected, JsonPath.read(getBody(path, viewerId), "$.items[*].firstGuide"), path)
         }
     }
 
     @Test
-    fun `입문 자료가 없으면 firstGuide는 null이다`() {
-        createPostId(users.newAuthorId())
+    fun `그림을 보여 줄 자료가 없으면 firstGuide는 null이다`() {
+        val authorId = users.newAuthorId()
+        val otherVideo = guide(kind = "VIDEO", url = "https://example.com/video.mp4")
+        createPostId(authorId)
+        createPostId(authorId, "[${guide()},$otherVideo]")
 
-        assertNull(JsonPath.read<Any?>(getBody("/api/v1/posts", null), "$.items[0].firstGuide"))
+        val firstGuides = JsonPath.read<List<Any?>>(getBody("/api/v1/posts", null), "$.items[*].firstGuide")
+        assertEquals(listOf(null, null), firstGuides)
     }
 
     @Test
     fun `입문 자료를 고치면 firstGuide도 바뀐다`() {
         val authorId = users.newAuthorId()
-        val postId = createPostId(authorId, "[${guide(title = "처음")}]")
+        val before = guide(kind = "PHOTO", title = "처음")
+        val postId = createPostId(authorId, "[$before]")
         mockMvc.put("/api/v1/posts/$postId") {
             users.bearer(this, authorId)
             contentType = MediaType.APPLICATION_JSON
-            content = postBody(guides = "[${guide(title = "바꾼 것")},${guide(title = "처음")}]")
+            content = postBody(guides = "[${guide(kind = "PHOTO", title = "바꾼 것")},$before]")
         }.andExpect { status { isOk() } }
 
         assertEquals("바꾼 것", JsonPath.read(getBody("/api/v1/posts", null), "$.items[0].firstGuide.title"))

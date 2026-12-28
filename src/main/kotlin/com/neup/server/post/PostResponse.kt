@@ -26,7 +26,7 @@ data class PostResponse(
                 category = post.category,
                 reason = post.reason,
                 hooks = post.hooks.sorted(),
-                firstGuide = post.guides.firstOrNull()?.let { guide -> PostGuideResponse.from(1, guide) },
+                firstGuide = PostGuideResponse.firstWithPicture(post.guides),
                 thanksCount = post.thanksCount,
                 isThanked = isThanked,
                 isBookmarked = isBookmarked,
