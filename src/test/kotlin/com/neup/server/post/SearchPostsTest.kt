@@ -138,6 +138,14 @@ class SearchPostsTest(
     }
 
     @Test
+    fun `두 번째 페이지는 첫 페이지에 나온 글을 건너뛴다`() {
+        val oldestId = createPostId("별")
+        repeat(2) { createPostId("별") }
+
+        assertEquals(listOf(oldestId), ids(search("별", "page" to "2", "size" to "2")))
+    }
+
+    @Test
     fun `지운 글과 숨겨진 글, 탈퇴한 사람의 글은 찾지 않는다`() {
         val keptId = createPostId("별")
         val deletedAuthorId = users.newAuthorId()

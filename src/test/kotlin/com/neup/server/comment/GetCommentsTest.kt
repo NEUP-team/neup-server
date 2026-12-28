@@ -101,6 +101,11 @@ class GetCommentsTest(
         }.andReturn().response.contentAsString
         val nextCursor = JsonPath.read<String>(firstBody, "$.nextCursor")
 
+        // 남은 것이 없는데 다음 페이지가 있다고 알리지 않습니다.
+        mockMvc.get("/api/v1/posts/$postId/comments?size=3").andExpect {
+            jsonPath("$.items.length()") { value(3) }
+            jsonPath("$.nextCursor") { doesNotExist() }
+        }
         mockMvc.get("/api/v1/posts/$postId/comments?size=2&cursor=$nextCursor").andExpect {
             status { isOk() }
             jsonPath("$.items.length()") { value(1) }

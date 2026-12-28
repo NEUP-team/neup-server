@@ -122,6 +122,11 @@ class GetReactionsTest(
         }.andReturn().response.contentAsString
         val nextCursor = JsonPath.read<String>(firstPage, "$.nextCursor")
 
+        // 남은 것이 없는데 다음 페이지가 있다고 알리지 않습니다.
+        actions.getReactions(authorId, "?size=3").andExpect {
+            jsonPath("$.items.length()") { value(3) }
+            jsonPath("$.nextCursor") { value(null) }
+        }
         actions.getReactions(authorId, "?size=2&cursor=$nextCursor").andExpect {
             jsonPath("$.items.length()") { value(1) }
             jsonPath("$.items[0].author.id") { value(readerIds[0]) }

@@ -48,6 +48,8 @@ class GetMyPostsTest(
         val lastPage = getMyPage(myId, "cursor=$nextCursor&size=2")
         assertEquals(listOf(myPostIds[0]), ids(lastPage))
         assertNull(JsonPath.read<String?>(lastPage, "$.nextCursor"))
+        // 남은 것이 없는데 다음 페이지가 있다고 알리지 않습니다.
+        assertNull(JsonPath.read<String?>(getMyPage(myId, "size=3"), "$.nextCursor"))
     }
 
     @Test
