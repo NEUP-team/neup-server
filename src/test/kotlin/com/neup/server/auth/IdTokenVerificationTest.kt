@@ -115,6 +115,18 @@ class IdTokenVerificationTest(
         assertTrue(Duration.between(startedAt, Instant.now()) < fakeProvider.tokenDelay)
     }
 
+    @ParameterizedTest
+    @EnumSource(AuthProvider::class)
+    fun `제공자의 사용자 정보 주소가 응답하지 않아도 로그인을 붙잡지 않는다`(provider: AuthProvider) {
+        fakeProvider.userInfoDelay = READ_TIMEOUT.multipliedBy(10)
+        val startedAt = Instant.now()
+
+        val response = login(provider) { fakeProvider.sign(it.build()) }
+
+        assertEquals(CALLBACK_URL, response.redirectedUrl)
+        assertTrue(Duration.between(startedAt, Instant.now()) < fakeProvider.userInfoDelay)
+    }
+
     private fun expectRejected(provider: AuthProvider, issue: (JWTClaimsSet.Builder) -> String) {
         val response = login(provider, issue)
 

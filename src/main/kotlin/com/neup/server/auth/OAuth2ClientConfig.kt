@@ -13,6 +13,7 @@ import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizati
 import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler
 import org.springframework.security.oauth2.client.oidc.authentication.OidcIdTokenDecoderFactory
 import org.springframework.security.oauth2.client.oidc.authentication.OidcIdTokenValidator
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService
 import org.springframework.security.oauth2.client.registration.ClientRegistration
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter
@@ -53,6 +54,14 @@ class OAuth2ClientConfig(private val properties: AuthProperties) {
         return JwtDecoderFactory { registration ->
             decoders.computeIfAbsent(registration.registrationId) { createIdTokenDecoder(registration) }
         }
+    }
+
+    // 사용자를 구분하는 값은 검증한 ID 토큰에 있습니다. 제공자의 사용자 정보 주소를 부르면 타임아웃 없이 기다리게 되므로 부르지 않습니다.
+    @Bean
+    fun oidcUserService(): OidcUserService {
+        val userService = OidcUserService()
+        userService.setRetrieveUserInfo { false }
+        return userService
     }
 
     private fun createIdTokenDecoder(registration: ClientRegistration): JwtDecoder {
