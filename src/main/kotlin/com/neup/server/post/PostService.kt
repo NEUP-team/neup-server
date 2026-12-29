@@ -99,16 +99,24 @@ class PostService(
     }
 
     @Transactional(readOnly = true)
-    fun getPage(category: PostCategory?, hook: PostHook?, viewerId: Long?, page: Int, size: Int): PostPageResponse =
-        toPageResponse(postRepository.countPosts(category, hook), viewerId, page, size) {
-            postRepository.findPage(category, hook, PageRequest.of(page - 1, size))
+    fun getPage(
+        category: PostCategory?,
+        hooks: Set<PostHook>,
+        viewerId: Long?,
+        page: Int,
+        size: Int
+    ): PostPageResponse {
+        val hookCount = hooks.size.toLong()
+        return toPageResponse(postRepository.countPosts(category, hooks, hookCount), viewerId, page, size) {
+            postRepository.findPage(category, hooks, hookCount, PageRequest.of(page - 1, size))
         }
+    }
 
     @Transactional(readOnly = true)
     fun search(
         keyword: String,
         category: PostCategory?,
-        hook: PostHook?,
+        hooks: Set<PostHook>,
         viewerId: Long?,
         page: Int,
         size: Int
@@ -119,7 +127,8 @@ class PostService(
         val words = searchWords.toTypedArray()
         val labelWords = searchLabels.map { it.word }.toTypedArray()
         val labels = searchLabels.map { it.value }.toTypedArray()
-        val totalCount = postRepository.countSearched(words, labelWords, labels, category?.name, hook?.name)
+        val hookNames = hooks.map { it.name }.toTypedArray()
+        val totalCount = postRepository.countSearched(words, labelWords, labels, category?.name, hookNames)
         return toPageResponse(totalCount, viewerId, page, size) {
             val offset = (page - 1L) * size
             val postIds = postRepository.findSearchedIds(
@@ -127,7 +136,7 @@ class PostService(
                 labelWords = labelWords,
                 labels = labels,
                 category = category?.name,
-                hook = hook?.name,
+                hooks = hookNames,
                 limit = size,
                 offset = offset
             )

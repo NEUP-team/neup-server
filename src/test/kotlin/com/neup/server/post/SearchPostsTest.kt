@@ -181,6 +181,17 @@ class SearchPostsTest(
     }
 
     @Test
+    fun `빠지는 포인트를 여러 개 고르면 모두 있는 글에서만 찾는다`() {
+        createPostId("별", hooks = "[\"COMFORT\"]")
+        val bothId = createPostId("별", hooks = "[\"COMFORT\", \"CUTENESS\"]")
+        createPostId("뜨개질", hooks = "[\"COMFORT\", \"CUTENESS\"]")
+
+        val body = search("별", "hook" to "COMFORT", "hook" to "CUTENESS", "hook" to "COMFORT")
+        assertEquals(listOf(bothId), ids(body))
+        assertEquals(1, JsonPath.read(body, "$.totalCount"))
+    }
+
+    @Test
     fun `두 번째 페이지는 첫 페이지에 나온 글을 건너뛴다`() {
         val oldestId = createPostId("별")
         repeat(2) { createPostId("별") }
@@ -223,8 +234,8 @@ class SearchPostsTest(
             connection.createStatement().use { it.execute("lock table posts in access exclusive mode") }
             try {
                 assertTimeoutPreemptively(Duration.ofSeconds(20)) {
-                    assertFailsWith<QueryTimeoutException> { postRepository.countSearched(words, words, words, null, null) }
-                    assertFailsWith<QueryTimeoutException> { postRepository.findSearchedIds(words, words, words, null, null, 1, 0) }
+                    assertFailsWith<QueryTimeoutException> { postRepository.countSearched(words, words, words, null, emptyArray()) }
+                    assertFailsWith<QueryTimeoutException> { postRepository.findSearchedIds(words, words, words, null, emptyArray(), 1, 0) }
                 }
             } finally {
                 connection.rollback()

@@ -37,11 +37,24 @@ private const val SEARCH_CONDITION = """
     p.deleted_at is null and p.hidden_at is null
     and exists (select 1 from users u where u.id = p.author_id and u.withdrawn_at is null)
     and (cast(:category as text) is null or p.category = :category)
-    and (cast(:hook as text) is null
-        or exists (select 1 from post_hooks h where h.post_id = p.id and h.hook = :hook))
+    and (cardinality(cast(:hooks as text[])) = 0
+        or p.id in (
+            select h.post_id from post_hooks h
+            where h.hook = any(cast(:hooks as text[]))
+            group by h.post_id
+            having count(*) = cardinality(cast(:hooks as text[]))
+        ))
     and (p.category = any(cast(:labels as text[]))
         or lh.post_id is not null
         or exists (select 1 from $SEARCH_WORDS where $NAME_MATCHES or ($REASON_MATCHES)))
+"""
+
+// 글마다 포인트를 세면 글이 많을 때 느려, 맞는 포인트를 글별로 한 번에 셉니다.
+private const val POST_IDS_WITH_ALL_HOOKS = """
+    select q.id from Post q join q.hooks h
+    where h in :hooks
+    group by q.id
+    having count(h) = :hookCount
 """
 
 interface PostRepository : JpaRepository<Post, Long> {
@@ -100,11 +113,11 @@ interface PostRepository : JpaRepository<Post, Long> {
         select p from Post p
         where p.deletedAt is null and p.hiddenAt is null and p.author.withdrawnAt is null
           and (:category is null or p.category = :category)
-          and (:hook is null or :hook member of p.hooks)
+          and (:hookCount = 0 or p.id in ($POST_IDS_WITH_ALL_HOOKS))
         order by p.id desc
         """
     )
-    fun findPage(category: PostCategory?, hook: PostHook?, pageable: Pageable): List<Post>
+    fun findPage(category: PostCategory?, hooks: Set<PostHook>, hookCount: Long, pageable: Pageable): List<Post>
 
     // 조건에 맞는 글을 모두 세므로 목록 조회와 같이 시간을 제한합니다.
     @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
@@ -113,10 +126,10 @@ interface PostRepository : JpaRepository<Post, Long> {
         select count(p) from Post p
         where p.deletedAt is null and p.hiddenAt is null and p.author.withdrawnAt is null
           and (:category is null or p.category = :category)
-          and (:hook is null or :hook member of p.hooks)
+          and (:hookCount = 0 or p.id in ($POST_IDS_WITH_ALL_HOOKS))
         """
     )
-    fun countPosts(category: PostCategory?, hook: PostHook?): Long
+    fun countPosts(category: PostCategory?, hooks: Set<PostHook>, hookCount: Long): Long
 
     // 글마다 글자를 비교하므로, 글이 많아져도 DB를 오래 붙잡지 못하게 시간을 제한합니다.
     @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
@@ -126,7 +139,7 @@ interface PostRepository : JpaRepository<Post, Long> {
         labelWords: Array<String>,
         labels: Array<String>,
         category: String?,
-        hook: String?
+        hooks: Array<String>
     ): Long
 
     // 이름과 빠진 이유를 합쳐 맞은 단어가 많은 글, 이름에 맞은 단어가 많은 글, 이름이 검색어에 가까운(짧은) 글,
@@ -159,7 +172,7 @@ interface PostRepository : JpaRepository<Post, Long> {
         labelWords: Array<String>,
         labels: Array<String>,
         category: String?,
-        hook: String?,
+        hooks: Array<String>,
         limit: Int,
         offset: Long
     ): List<Long>
