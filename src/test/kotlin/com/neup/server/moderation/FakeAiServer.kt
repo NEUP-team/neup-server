@@ -8,7 +8,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-class FakeBashingServer : AutoCloseable {
+class FakeAiServer : AutoCloseable {
 
     val requests = CopyOnWriteArrayList<ReceivedRequest>()
     val tokenRequests = AtomicInteger()

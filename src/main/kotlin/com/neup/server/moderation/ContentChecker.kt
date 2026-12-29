@@ -12,27 +12,27 @@ class ContentChecker(
     private val contentCheckStore: ContentCheckStore,
     private val wordChecker: WordChecker,
     private val googleTextChecker: GoogleTextChecker,
-    private val bashingChecker: BashingChecker,
+    private val aiTextChecker: AiTextChecker,
     private val properties: ContentCheckProperties
 ) {
 
-    fun check(userId: Long, target: CheckTarget, texts: List<String>, bashingInput: BashingInput): CheckedContent {
+    fun check(userId: Long, target: CheckTarget, texts: List<String>, aiCheckInput: AiCheckInput): CheckedContent {
         val content = texts.joinToString("\n")
         val units = unitsOf(content)
         useUserUnits(userId, units)
         val wordOutcome = wordChecker.check(texts)
         rejectIfBlocked(userId, target, wordOutcome, content)
 
-        val canCheckBashing = properties.bashing.enabled && contentCheckStore.tryUseBashingCheck(userId)
-        val bashingCheck = if (canCheckBashing) bashingChecker.start(bashingInput) else null
+        val canCheckWithAi = properties.ai.enabled && contentCheckStore.tryUseAiCheck(userId)
+        val aiCheck = if (canCheckWithAi) aiTextChecker.start(aiCheckInput) else null
         try {
             val googleOutcome = checkWithGoogle(content, units)
             rejectIfBlocked(userId, target, googleOutcome, content)
-            val bashingOutcome = findBashingOutcome(bashingCheck)
-            rejectIfBlocked(userId, target, bashingOutcome, content)
-            return toChecked(listOf(wordOutcome, googleOutcome, bashingOutcome), content)
+            val aiOutcome = findAiOutcome(aiCheck)
+            rejectIfBlocked(userId, target, aiOutcome, content)
+            return toChecked(listOf(wordOutcome, googleOutcome, aiOutcome), content)
         } finally {
-            bashingCheck?.cancel()
+            aiCheck?.cancel()
         }
     }
 
@@ -59,10 +59,10 @@ class ContentChecker(
         return outcome ?: notChecked(GOOGLE_NOT_CHECKED_REASON)
     }
 
-    private fun findBashingOutcome(bashingCheck: BashingChecker.RunningCheck?): CheckOutcome {
-        if (!properties.bashing.enabled) return CheckOutcome.PASS
-        if (bashingCheck == null) return notChecked(BASHING_LIMIT_REASON)
-        return bashingCheck.await() ?: notChecked(BASHING_NOT_CHECKED_REASON)
+    private fun findAiOutcome(aiCheck: AiTextChecker.RunningCheck?): CheckOutcome {
+        if (!properties.ai.enabled) return CheckOutcome.PASS
+        if (aiCheck == null) return notChecked(AI_LIMIT_REASON)
+        return aiCheck.await() ?: notChecked(AI_NOT_CHECKED_REASON)
     }
 
     private fun notChecked(reason: String): CheckOutcome =
@@ -83,7 +83,7 @@ class ContentChecker(
         private const val CHARACTERS_PER_UNIT = 100
         private const val NICKNAME_UNITS = 1
         private const val GOOGLE_NOT_CHECKED_REASON = "Google 검사 못 함"
-        private const val BASHING_NOT_CHECKED_REASON = "AI 비난 검사 못 함"
-        private const val BASHING_LIMIT_REASON = "AI 비난 검사 한도 넘음"
+        private const val AI_NOT_CHECKED_REASON = "AI 검사 못 함"
+        private const val AI_LIMIT_REASON = "AI 검사 한도 넘음"
     }
 }

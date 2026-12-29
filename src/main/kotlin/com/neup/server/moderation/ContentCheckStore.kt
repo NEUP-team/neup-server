@@ -24,10 +24,10 @@ class ContentCheckStore(
 
     // 한 사람이 서버 전체의 한도를 다 써 버리지 못하게 사람별 한도를 먼저 봅니다.
     @Transactional(timeout = TIMEOUT_SECONDS)
-    fun tryUseBashingCheck(userId: Long): Boolean {
-        val limits = properties.bashing
-        return contentCheckRepository.addUserBashingCheck(userId, today(), limits.maxChecksPerUserPerDay) > 0 &&
-            contentCheckRepository.addBashingCheck(today(), limits.maxChecksPerDay) > 0
+    fun tryUseAiCheck(userId: Long): Boolean {
+        val limits = properties.ai
+        return contentCheckRepository.addUserAiCheck(userId, today(), limits.maxChecksPerUserPerDay) > 0 &&
+            contentCheckRepository.addAiCheck(today(), limits.maxChecksPerDay) > 0
     }
 
     @Transactional(timeout = TIMEOUT_SECONDS)
@@ -53,7 +53,7 @@ class ContentCheckStore(
     fun deleteExpired() {
         contentCheckRepository.deleteBlockedBefore(clock.instant().minus(properties.blockedContentRetention))
         contentCheckRepository.deleteUserUsagesBefore(today())
-        contentCheckRepository.deleteUserBashingChecksBefore(today())
+        contentCheckRepository.deleteUserAiChecksBefore(today())
     }
 
     private fun toColumn(reasons: List<String>): String = reasons.joinToString(", ").take(MAX_REASONS_LENGTH)

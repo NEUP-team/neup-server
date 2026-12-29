@@ -122,13 +122,13 @@ val selectedMutationTargets = (changedMutationTargets + changedTestTargets).ifEm
 val relatedMutationTests = mapOf(
     "com.neup.server.auth" to listOf("com.neup.server.sanction.*"),
     "com.neup.server.comment" to listOf(
-        "com.neup.server.moderation.BashingCheckTest",
+        "com.neup.server.moderation.AiCheckTest",
         "com.neup.server.moderation.ContentCheckTest",
         "com.neup.server.reaction.*",
         "com.neup.server.sanction.*"
     ),
     "com.neup.server.post" to listOf(
-        "com.neup.server.moderation.BashingCheckTest",
+        "com.neup.server.moderation.AiCheckTest",
         "com.neup.server.moderation.ContentCheckTest",
         "com.neup.server.sanction.*"
     ),

@@ -99,12 +99,12 @@ neup:
       max-units-per-day: ${GOOGLE_CHECK_MAX_UNITS_PER_DAY:1500}
       connect-timeout: 1s
       read-timeout: 2s
-    bashing:
-      enabled: ${BASHING_CHECK_ENABLED:false}
-      block-enabled: ${BASHING_CHECK_BLOCK_ENABLED:false}
+    ai:
+      enabled: ${AI_CHECK_ENABLED:false}
+      block-enabled: ${AI_CHECK_BLOCK_ENABLED:false}
       url: https://aiplatform.us.rep.googleapis.com/v1/projects/{projectId}/locations/us/publishers/anthropic/models/claude-haiku-5-5:rawPredict
-      project-id: ${BASHING_CHECK_PROJECT_ID:}
-      max-checks-per-day: ${BASHING_CHECK_MAX_PER_DAY:1000}
+      project-id: ${AI_CHECK_PROJECT_ID:}
+      max-checks-per-day: ${AI_CHECK_MAX_PER_DAY:1000}
       max-checks-per-user-per-day: 30
       timeout: 3s
   rate-limit:

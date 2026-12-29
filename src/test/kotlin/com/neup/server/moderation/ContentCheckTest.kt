@@ -153,7 +153,7 @@ class ContentCheckTest(
     }
 
     @Test
-    fun `AI 비난 검사는 켜지 않으면 보내지도 세지도 않는다`() {
+    fun `AI 검사는 켜지 않으면 보내지도 세지도 않는다`() {
         val authorId = users.newAuthorId()
 
         users.createPost(authorId).andExpect { status { isCreated() } }
@@ -231,7 +231,7 @@ class ContentCheckTest(
     fun `동시에 보내도 한 사람의 하루 한도를 넘지 않는다`() {
         val userId = users.newUserId()
         val executor = Executors.newFixedThreadPool(8)
-        val input = BashingInput(subject = "뜨개질", reason = "따뜻해요")
+        val input = AiCheckInput(subject = "뜨개질", reason = "따뜻해요")
         val tasks = List(30) {
             Callable { runCatching { contentChecker.check(userId, CheckTarget.POST, listOf("가".repeat(500)), input) } }
         }

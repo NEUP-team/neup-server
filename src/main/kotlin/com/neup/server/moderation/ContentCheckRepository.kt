@@ -44,7 +44,7 @@ interface ContentCheckRepository : Repository<User, Long> {
         """,
         nativeQuery = true
     )
-    fun addUserBashingCheck(userId: Long, usedOn: LocalDate, maxChecks: Int): Int
+    fun addUserAiCheck(userId: Long, usedOn: LocalDate, maxChecks: Int): Int
 
     @Modifying
     @Query(
@@ -56,7 +56,7 @@ interface ContentCheckRepository : Repository<User, Long> {
         """,
         nativeQuery = true
     )
-    fun addBashingCheck(usedOn: LocalDate, maxChecks: Int): Int
+    fun addAiCheck(usedOn: LocalDate, maxChecks: Int): Int
 
     @Modifying
     @Query(
@@ -107,5 +107,5 @@ interface ContentCheckRepository : Repository<User, Long> {
 
     @Modifying
     @Query(value = "delete from bashing_check_user_usages where used_on < :usedBefore", nativeQuery = true)
-    fun deleteUserBashingChecksBefore(usedBefore: LocalDate): Int
+    fun deleteUserAiChecksBefore(usedBefore: LocalDate): Int
 }
