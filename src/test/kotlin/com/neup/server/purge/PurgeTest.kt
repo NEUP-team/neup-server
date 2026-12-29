@@ -3,6 +3,8 @@ package com.neup.server.purge
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
 import com.neup.server.auth.AuthService
+import com.neup.server.common.ApiException
+import com.neup.server.common.ErrorCode
 import com.neup.server.post.PostTestUsers
 import com.neup.server.reaction.ReactionTestActions
 import com.neup.server.user.AuthProvider
@@ -27,8 +29,10 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 @SpringBootTest(properties = ["neup.purge.enabled=true"])
@@ -199,6 +203,28 @@ class PurgeTest(
         assertFalse(userService.getMe(newId).isNicknameConfirmed)
         assertEquals(nickname, userService.changeNickname(users.newUserId(), nickname).nickname)
         assertEquals(LoginUser(newId, isRestored = false), userService.findOrCreate(AuthProvider.KAKAO, providerUserId))
+    }
+
+    @Test
+    fun `제재받은 사람의 닉네임은 계정이 지워진 뒤에도 막고 누가 썼는지는 남기지 않는다`() {
+        val postId = actions.createPostId(users.newAuthorId())
+        val postOwnerId = users.newAuthorId()
+        val commenterId = users.newAuthorId()
+        val sanctionedIds = listOf(postOwnerId, commenterId)
+        hide("POST", actions.createPostId(postOwnerId), null, "REMOVED")
+        hide("COMMENT", postId, actions.createCommentId(postId, commenterId), "REMOVED")
+        val nicknames = sanctionedIds.map { assertNotNull(userService.getMe(it).nickname) }
+        sanctionedIds.forEach { withdraw(it, "7 days 1 minute") }
+
+        purgeCleanup.purgeExpired()
+
+        sanctionedIds.forEach { assertFalse(userRepository.existsById(it)) }
+        nicknames.forEach { nickname ->
+            val error = assertFailsWith<ApiException> { userService.changeNickname(users.newUserId(), nickname) }
+            assertEquals(ErrorCode.NICKNAME_DUPLICATED, error.errorCode)
+            val columns = jdbcTemplate.queryForMap("select * from blocked_nicknames where nickname = ?", nickname).keys
+            assertEquals(setOf("id", "nickname", "violated_rule", "is_allowed", "created_at"), columns)
+        }
     }
 
     @Test

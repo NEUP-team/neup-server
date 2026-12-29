@@ -8,6 +8,7 @@ import org.mockito.Mockito.verify
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -21,7 +22,8 @@ import kotlin.test.assertNull
 @Import(TestcontainersConfiguration::class)
 class TemporaryNicknameTest(
     @Autowired private val userService: UserService,
-    @Autowired private val userRepository: UserRepository
+    @Autowired private val userRepository: UserRepository,
+    @Autowired private val jdbcTemplate: JdbcTemplate
 ) {
 
     @MockitoBean
@@ -37,6 +39,19 @@ class TemporaryNicknameTest(
         val userId = newUserId()
 
         assertEquals(free, userService.getMe(userId).nickname)
+    }
+
+    @Test
+    fun `막은 닉네임은 대소문자가 달라도 임의 닉네임으로 붙이지 않고, 허용한 닉네임은 붙인다`() {
+        val blocked = uniqueNickname()
+        val allowed = uniqueNickname()
+        jdbcTemplate.update("insert into blocked_nicknames (nickname) values (?)", blocked)
+        jdbcTemplate.update("insert into blocked_nicknames (nickname, is_allowed) values (?, true)", allowed)
+        given(randomNicknameGenerator.generate()).willReturn(blocked, blocked.uppercase(), allowed)
+
+        val userId = newUserId()
+
+        assertEquals(allowed, userService.getMe(userId).nickname)
     }
 
     @Test

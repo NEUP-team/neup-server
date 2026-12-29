@@ -1,5 +1,6 @@
 package com.neup.server.purge
 
+import com.neup.server.user.BlockedNicknameRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -9,6 +10,7 @@ import java.time.Clock
 @EnableConfigurationProperties(PurgeProperties::class)
 class PurgeService(
     private val purgeRepository: PurgeRepository,
+    private val blockedNicknameRepository: BlockedNicknameRepository,
     private val properties: PurgeProperties,
     private val clock: Clock
 ) {
@@ -28,6 +30,8 @@ class PurgeService(
         if (!properties.enabled) return false
         purgeRepository.lockPurge()
         purgeRepository.lockExpiredUser(userId, withdrawnBefore()) ?: return false
+        // 아래에서 숨긴 댓글의 기록을 지우면 위반이 취소되어 제재가 풀리므로, 그보다 먼저 막습니다.
+        blockedNicknameRepository.blockNicknameIfSanctioned(userId, clock.instant())
         purgeRepository.lockCommentsRelatedToUser(userId)
         purgeRepository.lockPostsByAuthorId(userId)
         purgeRepository.anonymizeReportsByReporterId(userId)

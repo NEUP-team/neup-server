@@ -6,6 +6,7 @@ import com.neup.server.auth.AccessTokenProvider
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
 import com.neup.server.post.PostTestUsers
+import com.neup.server.reaction.ReactionTestActions
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -24,6 +25,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @SpringBootTest
@@ -38,6 +40,7 @@ class NicknameChangeTest(
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
     private val users = PostTestUsers(mockMvc, userService, accessTokenProvider)
+    private val actions = ReactionTestActions(mockMvc, users)
 
     @Test
     fun `처음 정한 뒤 한 번은 바로 바꿀 수 있고, 그 뒤 30일 동안은 바꿀 수 없다`() {
@@ -136,11 +139,100 @@ class NicknameChangeTest(
         assertEquals(changeableAt, changeableAtOf(getMe(userId)))
     }
 
+    @Test
+    fun `제재받은 사람이 놓은 닉네임은 운영자가 허용할 때까지 본인도 다른 사람도 쓸 수 없다`() {
+        val userId = users.newAuthorId()
+        val nickname = nicknameOf(userId)
+        sanction(userId)
+        changeNickname(userId, uniqueNickname()).andExpect { status { isOk() } }
+        setChangedAgo(userId, "30 days")
+
+        changeNickname(userId, nickname).andExpectError(ErrorCode.NICKNAME_DUPLICATED)
+        changeNickname(users.newUserId(), nickname).andExpectError(ErrorCode.NICKNAME_DUPLICATED)
+        changeNickname(users.newAuthorId(), nickname.uppercase()).andExpectError(ErrorCode.NICKNAME_DUPLICATED)
+        assertEquals("SPAM", blockedRuleOf(nickname))
+
+        allow(nickname)
+        changeNickname(users.newUserId(), nickname.uppercase()).andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `제재받지 않았거나 제재가 취소된 사람이 놓은 닉네임은 다른 사람이 쓸 수 있다`() {
+        val userId = users.newAuthorId()
+        val canceledUserId = users.newAuthorId()
+        sanction(canceledUserId)
+        jdbcTemplate.update("update user_violations set canceled_at = now() where user_id = ?", canceledUserId)
+
+        listOf(userId, canceledUserId).forEach { id ->
+            val nickname = nicknameOf(id)
+            changeNickname(id, uniqueNickname()).andExpect { status { isOk() } }
+            changeNickname(users.newUserId(), nickname).andExpect { status { isOk() } }
+        }
+    }
+
+    @Test
+    fun `제재받은 사람은 지금 닉네임을 계속 쓰고 대소문자도 바꿀 수 있다`() {
+        val userId = users.newAuthorId()
+        val nickname = nicknameOf(userId)
+        sanction(userId)
+
+        changeNickname(userId, nickname).andExpect { status { isOk() } }
+        changeNickname(userId, nickname.uppercase()).andExpect { status { isOk() } }
+        assertNull(blockedRuleOf(nickname))
+
+        insertBlocked(nickname)
+        setChangedAgo(userId, "30 days")
+        changeNickname(userId, nickname).andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `허용한 닉네임을 새로 쓴 사람이 제재받고 놓으면 다시 막는다`() {
+        val userId = users.newAuthorId()
+        val nickname = nicknameOf(userId)
+        insertBlocked(nickname)
+        allow(nickname)
+        sanction(userId)
+
+        changeNickname(userId, uniqueNickname()).andExpect { status { isOk() } }
+
+        changeNickname(users.newUserId(), nickname).andExpectError(ErrorCode.NICKNAME_DUPLICATED)
+        assertEquals("SPAM", blockedRuleOf(nickname))
+    }
+
     private fun newChangedUserId(): Long {
         val userId = users.newAuthorId()
         changeNickname(userId, uniqueNickname()).andExpect { status { isOk() } }
         return userId
     }
+
+    private fun sanction(userId: Long) {
+        jdbcTemplate.update(
+            """
+            insert into hidden_contents (target_type, post_id, status, violated_rule)
+            values ('POST', ?, 'REMOVED', 'SPAM')
+            """,
+            actions.createPostId(userId)
+        )
+    }
+
+    private fun insertBlocked(nickname: String) =
+        jdbcTemplate.update("insert into blocked_nicknames (nickname) values (?)", nickname)
+
+    private fun allow(nickname: String) =
+        assertEquals(
+            1,
+            jdbcTemplate.update(
+                "update blocked_nicknames set is_allowed = true where lower(nickname) = lower(?)",
+                nickname
+            )
+        )
+
+    private fun blockedRuleOf(nickname: String): String? =
+        jdbcTemplate.queryForList(
+            "select violated_rule from blocked_nicknames where nickname = ?",
+            String::class.java,
+            nickname
+        ).firstOrNull()
 
     private fun setChangedAgo(userId: Long, interval: String) {
         jdbcTemplate.update(

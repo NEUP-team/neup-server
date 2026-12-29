@@ -19,6 +19,7 @@ import java.time.Instant
 @EnableConfigurationProperties(NicknameProperties::class)
 class UserService(
     private val userRepository: UserRepository,
+    private val blockedNicknameRepository: BlockedNicknameRepository,
     private val postRepository: PostRepository,
     private val bookmarkRepository: BookmarkRepository,
     private val withdrawalService: WithdrawalService,
@@ -73,10 +74,18 @@ class UserService(
         val user = userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
         if (!user.hasTemporaryNickname && user.nickname == nickname) return createResponse(user)
         if (findNicknameChangeableAt(user) != null) throw ApiException(ErrorCode.NICKNAME_CHANGE_LIMITED)
-        if (userRepository.existsNicknameOfOtherUser(nickname, userId)) {
+        val isOnlyCaseChanged = nickname.equals(user.nickname, ignoreCase = true)
+        // 제재받은 사람이 막 놓은 닉네임을 가져가지 못하게, 쓰는 사람이 있는지 먼저 보고 막은 닉네임인지 나중에 봅니다.
+        // 제재받은 닉네임인지 드러나지 않게, 둘 다 똑같이 응답합니다.
+        if (userRepository.existsNicknameOfOtherUser(nickname, userId) ||
+            (!isOnlyCaseChanged && blockedNicknameRepository.isBlocked(nickname))
+        ) {
             throw ApiException(ErrorCode.NICKNAME_DUPLICATED)
         }
-        user.changeNickname(nickname, clock.instant())
+        val now = clock.instant()
+        // 대소문자만 바꾸면 여전히 본인이 쓰는 닉네임이라 막지 않습니다.
+        if (!isOnlyCaseChanged) blockedNicknameRepository.blockNicknameIfSanctioned(userId, now)
+        user.changeNickname(nickname, now)
         try {
             userRepository.flush()
         } catch (_: DataIntegrityViolationException) {
