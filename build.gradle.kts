@@ -68,6 +68,7 @@ val mutationTargets = listOf(
     "com.neup.server.auth.*",
     "com.neup.server.comment.CommentService*",
     "com.neup.server.comment.CommentWriteService*",
+    "com.neup.server.common.FormBodyFilter*",
     "com.neup.server.common.MalformedQueryFilter*",
     "com.neup.server.common.proxy.*",
     "com.neup.server.common.ratelimit.*",
