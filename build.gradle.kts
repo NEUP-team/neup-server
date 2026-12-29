@@ -72,6 +72,7 @@ val mutationTargets = listOf(
     "com.neup.server.common.proxy.*",
     "com.neup.server.common.ratelimit.*",
     "com.neup.server.common.requestsize.*",
+    "com.neup.server.consent.*",
     "com.neup.server.moderation.*",
     "com.neup.server.post.PostService*",
     "com.neup.server.post.PostWriteService*",

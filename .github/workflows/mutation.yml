@@ -12,6 +12,7 @@ on:
       - src/*/kotlin/com/neup/server/common/proxy/**
       - src/*/kotlin/com/neup/server/common/ratelimit/**
       - src/*/kotlin/com/neup/server/common/requestsize/**
+      - src/*/kotlin/com/neup/server/consent/**
       - src/*/kotlin/com/neup/server/moderation/**
       - src/*/kotlin/com/neup/server/post/PostService*
       - src/*/kotlin/com/neup/server/post/PostWriteService*
