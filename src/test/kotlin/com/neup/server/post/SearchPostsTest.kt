@@ -65,6 +65,49 @@ class SearchPostsTest(
     }
 
     @Test
+    fun `종류나 포인트의 이름으로도 찾는다`() {
+        val idolId = createPostId("별", category = "IDOL")
+        val cuteId = createPostId("뜨개질", hooks = "[\"COMFORT\", \"CUTENESS\"]")
+        val twistId = createPostId("야구", hooks = "[\"TWIST_CHARM\"]")
+
+        assertFound("아이돌", listOf(idolId))
+        assertFound("귀여움", listOf(cuteId))
+        listOf("반전 매력", "반전매력", "매력").forEach { keyword -> assertFound(keyword, listOf(twistId)) }
+        assertFound("취미", listOf(twistId, cuteId))
+        assertFound("굿즈", emptyList())
+    }
+
+    @Test
+    fun `종류나 포인트에만 맞은 글은 이름이나 빠진 이유에 맞은 글 뒤에 둔다`() {
+        val nameId = createPostId("아이돌 콘서트")
+        val reasonId = createPostId("야구", reason = "아이돌 시구를 봤어요")
+        val oldBothId = createPostId("별", category = "IDOL", hooks = "[\"CUTENESS\"]")
+        val oldIdolId = createPostId("달", category = "IDOL")
+        val cuteId = createPostId("해", hooks = "[\"CUTENESS\", \"COMFORT\"]")
+        val newIdolId = createPostId("비", category = "IDOL")
+
+        assertFound("아이돌", listOf(nameId, reasonId, newIdolId, oldIdolId, oldBothId))
+        assertFound("아이돌 귀여움", listOf(nameId, reasonId, oldBothId, newIdolId, cuteId, oldIdolId))
+    }
+
+    @Test
+    fun `이름이나 빠진 이유에 맞은 글의 순서는 종류나 포인트에 맞아도 바뀌지 않는다`() {
+        val oldId = createPostId("아이돌", category = "IDOL", hooks = "[\"CUTENESS\"]")
+        val newId = createPostId("아이돌")
+
+        assertFound("아이돌 귀여움", listOf(newId, oldId))
+    }
+
+    @Test
+    fun `종류나 포인트로 찾아도 고른 필터에 맞는 글만 준다`() {
+        createPostId("별", category = "IDOL")
+        val comfortId = createPostId("달", category = "IDOL", hooks = "[\"COMFORT\"]")
+
+        assertEquals(listOf(comfortId), ids(search("아이돌", "hook" to "COMFORT")))
+        assertEquals(emptyList(), ids(search("아이돌", "category" to "HOBBY")))
+    }
+
+    @Test
     fun `한 글자는 이름에서만 찾는다`() {
         val nameId = createPostId("별 보기", reason = "예뻐요")
         createPostId("뜨개질", reason = "별 모양을 떠요")
@@ -158,6 +201,7 @@ class SearchPostsTest(
         mockMvc.delete("/api/v1/users/me") { users.bearer(this, withdrawnAuthorId) }.andExpect { status { isNoContent() } }
 
         assertFound("별", listOf(keptId))
+        assertFound("취미", listOf(keptId))
     }
 
     @Test
@@ -179,8 +223,8 @@ class SearchPostsTest(
             connection.createStatement().use { it.execute("lock table posts in access exclusive mode") }
             try {
                 assertTimeoutPreemptively(Duration.ofSeconds(20)) {
-                    assertFailsWith<QueryTimeoutException> { postRepository.countSearched(words, null, null) }
-                    assertFailsWith<QueryTimeoutException> { postRepository.findSearchedIds(words, null, null, 1, 0) }
+                    assertFailsWith<QueryTimeoutException> { postRepository.countSearched(words, words, words, null, null) }
+                    assertFailsWith<QueryTimeoutException> { postRepository.findSearchedIds(words, words, words, null, null, 1, 0) }
                 }
             } finally {
                 connection.rollback()

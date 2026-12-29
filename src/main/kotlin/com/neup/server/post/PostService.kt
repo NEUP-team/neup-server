@@ -113,12 +113,24 @@ class PostService(
         page: Int,
         size: Int
     ): PostPageResponse {
-        val words = PostSearchWords.of(keyword).toTypedArray()
-        if (words.isEmpty()) throw ApiException(ErrorCode.INVALID_REQUEST)
-        val totalCount = postRepository.countSearched(words, category?.name, hook?.name)
+        val searchWords = PostSearchWords.of(keyword)
+        if (searchWords.isEmpty()) throw ApiException(ErrorCode.INVALID_REQUEST)
+        val searchLabels = PostSearchLabel.of(searchWords)
+        val words = searchWords.toTypedArray()
+        val labelWords = searchLabels.map { it.word }.toTypedArray()
+        val labels = searchLabels.map { it.value }.toTypedArray()
+        val totalCount = postRepository.countSearched(words, labelWords, labels, category?.name, hook?.name)
         return toPageResponse(totalCount, viewerId, page, size) {
             val offset = (page - 1L) * size
-            val postIds = postRepository.findSearchedIds(words, category?.name, hook?.name, size, offset)
+            val postIds = postRepository.findSearchedIds(
+                words = words,
+                labelWords = labelWords,
+                labels = labels,
+                category = category?.name,
+                hook = hook?.name,
+                limit = size,
+                offset = offset
+            )
             val postsById = postRepository.findActiveByIds(postIds).associateBy { it.id }
             postIds.mapNotNull { postsById[it] }
         }
