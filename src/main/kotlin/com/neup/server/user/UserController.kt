@@ -3,6 +3,7 @@ package com.neup.server.user
 import com.neup.server.auth.RefreshTokenCookie
 import com.neup.server.auth.userId
 import com.neup.server.moderation.ContentChecker
+import com.neup.server.sanction.SanctionService
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -23,6 +24,7 @@ class UserController(
     private val userService: UserService,
     private val withdrawalService: WithdrawalService,
     private val contentChecker: ContentChecker,
+    private val sanctionService: SanctionService,
     private val refreshTokenCookie: RefreshTokenCookie
 ) {
 
@@ -40,6 +42,8 @@ class UserController(
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestBody request: UpdateNicknameRequest
     ): UserResponse {
+        // 닉네임은 이미 올린 글에도 보이므로, 쓰기 정지 중에 하고 싶은 말을 닉네임에 적지 못하게 합니다.
+        sanctionService.checkCanWrite(jwt.userId())
         contentChecker.checkNickname(jwt.userId(), request.nickname)
         return userService.changeNickname(jwt.userId(), request.nickname)
     }

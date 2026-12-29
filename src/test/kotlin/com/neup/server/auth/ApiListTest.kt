@@ -90,6 +90,7 @@ class ApiListTest(
             "PATCH /api/v1/users/me",
             "DELETE /api/v1/users/me",
             "GET /api/v1/users/me/stats",
+            "GET /api/v1/users/me/sanction",
             "GET /api/v1/users/me/posts",
             "GET /api/v1/users/me/bookmarks",
             "GET /api/v1/users/me/reactions",

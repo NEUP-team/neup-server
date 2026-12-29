@@ -18,6 +18,8 @@ enum class ErrorCode(
     CANNOT_REPORT_OWN_POST(HttpStatus.FORBIDDEN, "내 글은 신고할 수 없습니다."),
     CANNOT_REPORT_OWN_COMMENT(HttpStatus.FORBIDDEN, "내 댓글은 신고할 수 없습니다."),
     POST_HIDDEN(HttpStatus.FORBIDDEN, "숨겨진 글은 고칠 수 없습니다."),
+    WRITE_SUSPENDED(HttpStatus.FORBIDDEN, "규칙을 어겨 지금은 글과 댓글을 쓸 수 없습니다."),
+    ACCOUNT_SUSPENDED(HttpStatus.FORBIDDEN, "규칙을 어겨 이용이 정지되었습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "찾을 수 없는 주소입니다."),
     POST_NOT_FOUND(HttpStatus.NOT_FOUND, "소개 글을 찾을 수 없습니다."),
     COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."),

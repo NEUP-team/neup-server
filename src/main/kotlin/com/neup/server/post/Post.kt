@@ -80,6 +80,10 @@ class Post(
         protected set
 
     @Column
+    var editedAt: Instant? = null
+        protected set
+
+    @Column
     var deletedAt: Instant? = null
         protected set
 
@@ -94,7 +98,8 @@ class Post(
         reason: String,
         nextStep: String?,
         guides: List<PostGuide>,
-        hooks: Set<PostHook>
+        hooks: Set<PostHook>,
+        editedAt: Instant
     ) {
         this.subjectName = subjectName
         this.category = category
@@ -104,6 +109,7 @@ class Post(
         this.guides.addAll(guides)
         this.hooks.clear()
         this.hooks.addAll(hooks)
+        this.editedAt = editedAt
     }
 
     fun delete(deletedAt: Instant) {

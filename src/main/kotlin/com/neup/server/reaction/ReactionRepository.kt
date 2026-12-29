@@ -42,8 +42,8 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
           and r.canceled = false
           and a.withdrawnAt is null
           and p.deletedAt is null and p.author.withdrawnAt is null
-          and (p.hiddenAt is null or r.type in (POST_HIDDEN, POST_RESTORED))
-          and (c.hiddenAt is null or r.type in (COMMENT_HIDDEN, COMMENT_RESTORED))
+          and (p.hiddenAt is null or r.type in (POST_HIDDEN, POST_RESTORED, WARNED, WRITE_SUSPENDED))
+          and (c.hiddenAt is null or r.type in (COMMENT_HIDDEN, COMMENT_RESTORED, WARNED, WRITE_SUSPENDED))
           and (:cursor is null or r.id < :cursor)
         order by r.id desc
         """
@@ -64,8 +64,8 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
               and r.canceled = false
               and a.withdrawn_at is null
               and p.deleted_at is null and pa.withdrawn_at is null
-              and (p.hidden_at is null or r.type in ('POST_HIDDEN', 'POST_RESTORED'))
-              and (c.hidden_at is null or r.type in ('COMMENT_HIDDEN', 'COMMENT_RESTORED'))
+              and (p.hidden_at is null or r.type in ('POST_HIDDEN', 'POST_RESTORED', 'WARNED', 'WRITE_SUSPENDED'))
+              and (c.hidden_at is null or r.type in ('COMMENT_HIDDEN', 'COMMENT_RESTORED', 'WARNED', 'WRITE_SUSPENDED'))
             limit :maxCount
         ) unseen
         """,
@@ -99,8 +99,8 @@ interface ReactionRepository : JpaRepository<Reaction, Long> {
           and r.canceled = false
           and a.withdrawnAt is null
           and p.deletedAt is null and p.author.withdrawnAt is null
-          and (p.hiddenAt is null or r.type in (POST_HIDDEN, POST_RESTORED))
-          and (c.hiddenAt is null or r.type in (COMMENT_HIDDEN, COMMENT_RESTORED))
+          and (p.hiddenAt is null or r.type in (POST_HIDDEN, POST_RESTORED, WARNED, WRITE_SUSPENDED))
+          and (c.hiddenAt is null or r.type in (COMMENT_HIDDEN, COMMENT_RESTORED, WARNED, WRITE_SUSPENDED))
         """
     )
     fun existsVisible(reactionId: Long, recipientId: Long): Boolean

@@ -308,10 +308,13 @@ class AutoHideTest(
         }
 
         changeStatus(postId, null, "REMOVED")
-        assertEquals(1, actions.reactionIds(authorId).size)
-        changeStatus(postId, null, "RESTORED")
         actions.getReactions(authorId).andExpect {
             jsonPath("$.items.length()") { value(2) }
+            jsonPath("$.items[0].type") { value("WARNED") }
+        }
+        changeStatus(postId, null, "RESTORED")
+        actions.getReactions(authorId).andExpect {
+            jsonPath("$.items.length()") { value(3) }
             jsonPath("$.items[0].type") { value("POST_RESTORED") }
         }
     }
