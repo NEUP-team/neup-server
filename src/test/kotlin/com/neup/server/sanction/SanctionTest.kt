@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.dao.DataAccessException
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
@@ -141,6 +142,7 @@ class SanctionTest(
         getSanction(userId).andExpect {
             status { isOk() }
             jsonPath("$.writeSuspendedUntil") { value(null) }
+            jsonPath("$.violatedRule") { value(null) }
         }
         users.createPost(userId).andExpect { status { isCreated() } }
     }
@@ -232,41 +234,42 @@ class SanctionTest(
         insertHidden(postId, null, "HIDDEN")
 
         assertNull(levelOf(userId))
-        setHidden(postId, "status = 'REMOVED'")
+        setHidden(postId, "status = 'REMOVED', violated_rule = 'SPAM'")
         assertEquals(1, levelOf(userId))
     }
 
     @Test
-    fun `음란·불법이면 처음이어도 바로 이용 정지하고, 표시를 나중에 바꿔도 다시 계산한다`() {
+    fun `음란·불법이면 처음이어도 바로 이용 정지하고, 규칙을 나중에 바꿔도 다시 계산한다`() {
         val userId = users.newAuthorId()
         val postId = actions.createPostId(userId)
         insertHidden(postId, null, "HIDDEN")
-        setHidden(postId, "is_sexual_or_illegal = true")
+        setHidden(postId, "violated_rule = 'SEXUAL'")
         assertNull(levelOf(userId))
 
         setHidden(postId, "status = 'REMOVED'")
         assertEquals(3, levelOf(userId))
         assertEquals(listOf("POST_HIDDEN"), reactionTypes(userId))
 
-        setHidden(postId, "is_sexual_or_illegal = false")
+        setHidden(postId, "violated_rule = 'ABUSE'")
         assertEquals(1, levelOf(userId))
         users.createPost(userId).andExpect { status { isCreated() } }
-        setHidden(postId, "is_sexual_or_illegal = true")
+        setHidden(postId, "violated_rule = 'SEXUAL'")
         assertEquals(3, levelOf(userId))
     }
 
     @Test
-    fun `되살리면 제재가 풀리고 음란·불법 표시도 지워져 다시 내려도 이용 정지되지 않는다`() {
+    fun `되살리면 제재가 풀리고 고른 규칙도 지워져 다른 규칙으로 다시 내리면 이용 정지되지 않는다`() {
         val userId = users.newAuthorId()
         val postId = actions.createPostId(userId)
-        insertHidden(postId, null, "REMOVED", isSexualOrIllegal = true)
+        insertHidden(postId, null, "REMOVED", violatedRule = "SEXUAL")
         assertEquals(3, levelOf(userId))
 
         setHidden(postId, "status = 'RESTORED'")
         assertEquals(0, levelOf(userId))
         users.createPost(userId).andExpect { status { isCreated() } }
 
-        setHidden(postId, "status = 'REMOVED'")
+        assertFailsWith<DataAccessException> { setHidden(postId, "status = 'REMOVED'") }
+        setHidden(postId, "status = 'REMOVED', violated_rule = 'SPAM'")
         assertEquals(1, levelOf(userId))
     }
 
@@ -288,7 +291,7 @@ class SanctionTest(
     fun `운영자가 위반을 직접 취소하거나 확인 목록의 줄을 지워도 제재가 풀린다`() {
         val userId = users.newAuthorId()
         val postId = actions.createPostId(userId)
-        insertHidden(postId, null, "REMOVED", isSexualOrIllegal = true)
+        insertHidden(postId, null, "REMOVED", violatedRule = "SEXUAL")
 
         jdbcTemplate.update("update user_violations set canceled_at = now() where user_id = ?", userId)
         assertEquals(0, levelOf(userId))
@@ -304,24 +307,15 @@ class SanctionTest(
     fun `자동 검사 확인 목록에서 내려도 제재하고 그대로 두면 풀린다`() {
         val userId = users.newAuthorId()
         val postId = actions.createPostId(userId)
-        jdbcTemplate.update(
-            """
-            insert into flagged_contents (
-                target_type, post_id, is_fully_checked, reasons, content_snapshot, created_at
-            )
-            values ('POST', ?, true, '시험', '내용', now())
-            on conflict (post_id, comment_id) do nothing
-            """,
-            postId
-        )
+        insertFlagged(postId)
 
-        setFlagged(postId, "status = 'REMOVED'")
+        setFlagged(postId, "status = 'REMOVED', violated_rule = 'SPAM'")
         assertEquals(1, levelOf(userId))
-        setFlagged(postId, "is_sexual_or_illegal = true")
+        setFlagged(postId, "violated_rule = 'SEXUAL'")
         assertEquals(3, levelOf(userId))
         setFlagged(postId, "status = 'KEPT'")
         assertEquals(0, levelOf(userId))
-        setFlagged(postId, "status = 'REMOVED'")
+        setFlagged(postId, "status = 'REMOVED', violated_rule = 'SPAM'")
         assertEquals(1, levelOf(userId))
     }
 
@@ -396,12 +390,12 @@ class SanctionTest(
 
         val response = login(providerUserId)
 
-        assertEquals("$CALLBACK_URL?error=ACCOUNT_SUSPENDED", response.redirectedUrl)
+        assertEquals("$CALLBACK_URL?error=ACCOUNT_SUSPENDED&violatedRule=SEXUAL", response.redirectedUrl)
         assertTrue(response.getHeaders("Set-Cookie").isEmpty())
         assertEquals(tokenCount, refreshTokenRepository.findAllByUserIdOrderByCreatedAtDesc(userId).size)
 
         withdrawalService.withdraw(userId)
-        assertEquals("$CALLBACK_URL?error=ACCOUNT_SUSPENDED", login(providerUserId).redirectedUrl)
+        assertEquals("$CALLBACK_URL?error=ACCOUNT_SUSPENDED&violatedRule=SEXUAL", login(providerUserId).redirectedUrl)
         assertFalse(userRepository.existsByIdAndWithdrawnAtIsNull(userId))
     }
 
@@ -415,10 +409,155 @@ class SanctionTest(
         getSanction(users.newAuthorId()).andExpect {
             status { isOk() }
             jsonPath("$.writeSuspendedUntil") { value(null) }
+            jsonPath("$.violatedRule") { value(null) }
         }
         assertNotNull(writeSuspendedUntil(suspendedId))
         withdrawalService.withdraw(suspendedId)
         getSanction(suspendedId).andExpectError(ErrorCode.UNAUTHORIZED)
+    }
+
+    @Test
+    fun `어긴 규칙을 고르지 않거나 모르는 규칙이면 내리지 못한다`() {
+        val userId = users.newAuthorId()
+        val postId = actions.createPostId(userId)
+        insertFlagged(postId)
+
+        assertFailsWith<DataAccessException> { insertHidden(postId, null, "REMOVED") }
+        assertFailsWith<DataAccessException> { remove(postId, violatedRule = "UNKNOWN") }
+        assertFailsWith<DataAccessException> { setFlagged(postId, "status = 'REMOVED'") }
+        assertFailsWith<DataAccessException> { setFlagged(postId, "violated_rule = 'UNKNOWN'") }
+        assertNull(levelOf(userId))
+        send(HttpMethod.GET, "/api/v1/posts/$postId", users.newAuthorId()).andExpect { status { isOk() } }
+
+        remove(postId)
+        assertFailsWith<DataAccessException> { setHidden(postId, "violated_rule = null") }
+        assertEquals(1, levelOf(userId))
+    }
+
+    @Test
+    fun `코드의 모든 규칙으로 내릴 수 있고 음란과 불법만 바로 이용 정지한다`() {
+        val levels = ViolatedRule.entries.associateWith { rule ->
+            val userId = users.newAuthorId()
+            val hiddenPostId = actions.createPostId(userId)
+            val flaggedPostId = actions.createPostId(userId)
+            insertFlagged(flaggedPostId)
+            remove(hiddenPostId, violatedRule = rule.name)
+            setFlagged(flaggedPostId, "status = 'REMOVED', violated_rule = '$rule'")
+            levelOf(userId)
+        }
+
+        assertEquals(setOf(ViolatedRule.SEXUAL, ViolatedRule.ILLEGAL), levels.filterValues { it == 3 }.keys)
+        assertEquals(6, levels.values.count { it == 1 })
+    }
+
+    @Test
+    fun `새 소식에 어긴 규칙을 알리고, 규칙을 고치면 바뀌고, 제재를 취소하면 사라진다`() {
+        val userId = users.newAuthorId()
+        val postId = actions.createPostId(userId)
+        val otherPostId = actions.createPostId(userId)
+        insertHidden(postId, null, "HIDDEN")
+        assertEquals(listOf(null), violatedRules(userId))
+
+        setHidden(postId, "status = 'REMOVED', violated_rule = 'ABUSE'")
+        assertEquals(listOf("WARNED", "POST_HIDDEN"), reactionTypes(userId))
+        assertEquals(listOf<String?>("ABUSE", "ABUSE"), violatedRules(userId))
+
+        remove(otherPostId, violatedRule = "FALSE_INFO")
+        assertEquals(listOf<String?>("FALSE_INFO", "ABUSE", "ABUSE"), violatedRules(userId))
+
+        setHidden(postId, "violated_rule = 'SUBJECT_BASHING'")
+        assertEquals(listOf<String?>("FALSE_INFO", "SUBJECT_BASHING", "SUBJECT_BASHING"), violatedRules(userId))
+
+        jdbcTemplate.update("update user_violations set canceled_at = now() where post_id = ?", postId)
+        assertEquals(listOf("FALSE_INFO", null, null), violatedRules(userId))
+
+        setHidden(otherPostId, "status = 'RESTORED'")
+        assertEquals(listOf(null, null, null, null), violatedRules(userId).take(4))
+        assertEquals(0, levelOf(userId))
+    }
+
+    @Test
+    fun `같은 글에 달린 댓글도 댓글마다, 쓴 사람에게만 어긴 규칙을 알린다`() {
+        val authorId = users.newAuthorId()
+        val commenterId = users.newAuthorId()
+        val postId = actions.createPostId(authorId)
+        val pendingCommentId = actions.createCommentId(postId, commenterId, "확인 전인 댓글")
+        val removedCommentId = actions.createCommentId(postId, commenterId, "나쁜 댓글")
+        actions.createCommentId(postId, commenterId, "괜찮은 댓글")
+        actions.createCommentId(postId, authorId, "글쓴이의 나쁜 댓글").also { remove(postId, it, "ABUSE") }
+        remove(postId, removedCommentId, "PERSONAL_INFO")
+        insertHidden(postId, pendingCommentId, "HIDDEN")
+
+        assertEquals(listOf("WARNED", "COMMENT_HIDDEN", "COMMENT"), reactionTypes(authorId))
+        assertEquals(listOf("ABUSE", "ABUSE", null), violatedRules(authorId))
+        assertEquals(listOf("COMMENT_HIDDEN", "WARNED", "COMMENT_HIDDEN"), reactionTypes(commenterId))
+        assertEquals(listOf(null, "PERSONAL_INFO", "PERSONAL_INFO"), violatedRules(commenterId))
+    }
+
+    @Test
+    fun `쓰기 정지 중이면 정지하게 한 글이 어긴 규칙을 알리고, 규칙을 고치면 바뀐다`() {
+        val userId = users.newAuthorId()
+        remove(actions.createPostId(userId), violatedRule = "SPAM")
+        assertNull(suspensionRule(userId))
+        val secondPostId = actions.createPostId(userId)
+        remove(secondPostId, violatedRule = "ABUSE")
+        assertEquals("ABUSE", suspensionRule(userId))
+        val until = writeSuspendedUntil(userId)
+
+        setHidden(secondPostId, "violated_rule = 'RIGHTS_VIOLATION'")
+
+        assertEquals("RIGHTS_VIOLATION", suspensionRule(userId))
+        assertEquals(until, writeSuspendedUntil(userId))
+    }
+
+    @Test
+    fun `이용 정지는 정지하게 한 위반의 규칙을 알리고, 규칙 기록이 없으면 규칙 없이 알린다`() {
+        val providerUserId = UUID.randomUUID().toString()
+        val userId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
+        userService.changeNickname(userId, "늪${UUID.randomUUID().toString().take(8).replace("-", "")}")
+        repeat(2) { remove(actions.createPostId(userId), violatedRule = "SPAM").also { endWriteSuspension(userId) } }
+        val laterPostId = actions.createPostId(userId)
+        remove(actions.createPostId(userId), violatedRule = "ABUSE")
+        assertEquals("$CALLBACK_URL?error=ACCOUNT_SUSPENDED&violatedRule=ABUSE", login(providerUserId).redirectedUrl)
+
+        remove(laterPostId, violatedRule = "ILLEGAL")
+        assertEquals("$CALLBACK_URL?error=ACCOUNT_SUSPENDED&violatedRule=ABUSE", login(providerUserId).redirectedUrl)
+
+        jdbcTemplate.update("update user_violations set violated_rule = null where user_id = ?", userId)
+        assertEquals("$CALLBACK_URL?error=ACCOUNT_SUSPENDED", login(providerUserId).redirectedUrl)
+    }
+
+    @Test
+    fun `운영자가 취소한 위반은 규칙만 고쳐서는 되살아나지 않고, 되살렸다가 다시 내리면 센다`() {
+        val userId = users.newAuthorId()
+        val postId = actions.createPostId(userId)
+        remove(postId)
+        jdbcTemplate.update("update user_violations set canceled_at = now() where user_id = ?", userId)
+
+        setHidden(postId, "violated_rule = 'SEXUAL'")
+        assertEquals(0, levelOf(userId))
+
+        setHidden(postId, "status = 'RESTORED'")
+        setHidden(postId, "status = 'REMOVED', violated_rule = 'ABUSE'")
+        assertEquals(1, levelOf(userId))
+    }
+
+    @Test
+    fun `규칙 칸이 생기기 전에 내린 줄은 규칙 없이 두거나 나중에 고를 수 있다`() {
+        val userId = users.newAuthorId()
+        val postId = actions.createPostId(userId)
+        transactionTemplate.executeWithoutResult {
+            // 이 트랜잭션에서만 트리거를 꺼서 규칙이 없는 예전 줄을 만듭니다.
+            jdbcTemplate.execute("set local session_replication_role = replica")
+            insertHidden(postId, null, "REMOVED")
+        }
+
+        setHidden(postId, "is_sexual_or_illegal = false")
+        assertEquals(1, levelOf(userId))
+        assertEquals(listOf<String?>(null), violatedRules(userId))
+
+        setHidden(postId, "violated_rule = 'SPAM'")
+        assertEquals(listOf<String?>("SPAM"), violatedRules(userId))
     }
 
     private fun waitUntilBlocked() {
@@ -438,21 +577,35 @@ class SanctionTest(
     }
 
     private fun ban(userId: Long) =
-        insertHidden(actions.createPostId(userId), null, "REMOVED", isSexualOrIllegal = true)
+        insertHidden(actions.createPostId(userId), null, "REMOVED", violatedRule = "SEXUAL")
 
-    private fun remove(postId: Long, commentId: Long? = null) = insertHidden(postId, commentId, "REMOVED")
+    private fun remove(postId: Long, commentId: Long? = null, violatedRule: String = "SPAM") =
+        insertHidden(postId, commentId, "REMOVED", violatedRule)
 
-    private fun insertHidden(postId: Long, commentId: Long?, status: String, isSexualOrIllegal: Boolean = false) {
+    private fun insertHidden(postId: Long, commentId: Long?, status: String, violatedRule: String? = null) {
         jdbcTemplate.update(
             """
-            insert into hidden_contents (target_type, post_id, comment_id, status, is_sexual_or_illegal)
+            insert into hidden_contents (target_type, post_id, comment_id, status, violated_rule)
             values (?, ?, cast(? as bigint), ?, ?)
             """,
             if (commentId == null) "POST" else "COMMENT",
             postId,
             commentId,
             status,
-            isSexualOrIllegal
+            violatedRule
+        )
+    }
+
+    private fun insertFlagged(postId: Long) {
+        jdbcTemplate.update(
+            """
+            insert into flagged_contents (
+                target_type, post_id, is_fully_checked, reasons, content_snapshot, created_at
+            )
+            values ('POST', ?, true, '시험', '내용', now())
+            on conflict (post_id, comment_id) do nothing
+            """,
+            postId
         )
     }
 
@@ -497,6 +650,14 @@ class SanctionTest(
 
     private fun reactionTypes(userId: Long): List<String> =
         JsonPath.read(actions.getReactions(userId).andReturn().response.contentAsString, "$.items[*].type")
+
+    private fun violatedRules(userId: Long): List<String?> {
+        val body = actions.getReactions(userId).andReturn().response.contentAsString
+        return JsonPath.read<List<Map<String, Any?>>>(body, "$.items").map { it["violatedRule"] as String? }
+    }
+
+    private fun suspensionRule(userId: Long): String? =
+        JsonPath.read(getSanction(userId).andReturn().response.contentAsString, "$.violatedRule")
 
     private fun writeSuspendedUntil(userId: Long): Instant? {
         val body = getSanction(userId).andExpect { status { isOk() } }.andReturn().response.contentAsString

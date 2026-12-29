@@ -5,6 +5,8 @@ import com.neup.server.common.ApiException
 import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
 import com.neup.server.post.PostRepository
+import com.neup.server.sanction.SanctionService
+import com.neup.server.sanction.ViolationTarget
 import com.neup.server.user.UserRepository
 import org.springframework.data.domain.Limit
 import org.springframework.stereotype.Service
@@ -16,6 +18,7 @@ class ReactionService(
     private val reactionRepository: ReactionRepository,
     private val postRepository: PostRepository,
     private val userRepository: UserRepository,
+    private val sanctionService: SanctionService,
     private val clock: Clock
 ) {
 
@@ -52,7 +55,11 @@ class ReactionService(
         val reactions = reactionRepository.findPage(recipientId, cursorId, Limit.of(fetchSize))
         val pageReactions = reactions.take(size)
         val nextCursor = if (reactions.size > size) pageReactions.last().id.toString() else null
-        val items = pageReactions.map { reaction -> ReactionResponse.from(reaction) }
+        val violationTargets = pageReactions.associateWith { findViolationTarget(it) }
+        val violatedRules = sanctionService.findViolatedRules(recipientId, violationTargets.values.filterNotNull())
+        val items = pageReactions.map { reaction ->
+            ReactionResponse.from(reaction, violatedRules[violationTargets[reaction]])
+        }
         return ReactionListResponse(items, nextCursor)
     }
 
@@ -81,6 +88,9 @@ class ReactionService(
         reactionRepository.markRead(reactionId, recipientId, clock.instant())
     }
 
+    private fun findViolationTarget(reaction: Reaction): ViolationTarget? =
+        if (reaction.type in RULE_TYPES) ViolationTarget(reaction.post.id, reaction.comment?.id) else null
+
     // 토큰은 맞지만 사용자가 없으면(지워지거나 탈퇴한 계정) 로그인부터 다시 하게 합니다.
     private fun checkUserExists(userId: Long) {
         if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
@@ -88,5 +98,11 @@ class ReactionService(
 
     companion object {
         private const val MAX_UNSEEN_COUNT = 99
+        private val RULE_TYPES = setOf(
+            ReactionType.POST_HIDDEN,
+            ReactionType.COMMENT_HIDDEN,
+            ReactionType.WARNED,
+            ReactionType.WRITE_SUSPENDED
+        )
     }
 }

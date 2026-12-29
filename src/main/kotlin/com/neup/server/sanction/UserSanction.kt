@@ -2,6 +2,8 @@ package com.neup.server.sanction
 
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.hibernate.annotations.Immutable
@@ -19,5 +21,9 @@ class UserSanction(
     val writeSuspendedUntil: Instant?,
 
     @Column
-    val bannedAt: Instant?
+    val bannedAt: Instant?,
+
+    @Enumerated(EnumType.STRING)
+    @Column
+    val violatedRule: ViolatedRule?
 )

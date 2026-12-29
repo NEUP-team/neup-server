@@ -300,6 +300,7 @@ class AutoHideTest(
             jsonPath("$.items[0].subjectName") { value("뜨개질") }
             jsonPath("$.items[0].author.id") { value(authorId) }
             jsonPath("$.items[0].content") { value(null) }
+            jsonPath("$.items[0].violatedRule") { value(null) }
         }
         getAs("/api/v1/users/me/reactions/unseen-count", authorId).andExpect { jsonPath("$.count") { value(1) } }
         val reactionId = actions.reactionIds(authorId).single()
@@ -379,7 +380,7 @@ class AutoHideTest(
     private fun changeStatus(postId: Long, commentId: Long?, status: String) {
         val updated = jdbcTemplate.update(
             """
-            update hidden_contents set status = ?
+            update hidden_contents set status = ?, violated_rule = 'SPAM'
             where post_id = ? and comment_id is not distinct from cast(? as bigint)
             """,
             status,

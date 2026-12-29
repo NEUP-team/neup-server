@@ -301,7 +301,7 @@ class ContentCheckTest(
     private fun getPost(postId: Long): ResultActionsDsl = mockMvc.get("/api/v1/posts/$postId")
 
     private fun decide(condition: String, status: String) {
-        jdbcTemplate.update("update flagged_contents set status = ? where $condition", status)
+        jdbcTemplate.update("update flagged_contents set status = ?, violated_rule = 'SPAM' where $condition", status)
     }
 
     private fun insertBlocked(userId: Long, age: String) {
