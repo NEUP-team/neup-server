@@ -63,7 +63,7 @@ class ApiListTest(
     companion object {
         private val PATH_VARIABLE = Regex("\\{[^}]+}")
 
-        private val PUBLIC_APIS = setOf(
+        val PUBLIC_APIS = setOf(
             "POST /api/v1/auth/refresh",
             "POST /api/v1/auth/logout",
             "GET /api/v1/posts",
@@ -74,7 +74,7 @@ class ApiListTest(
             "GET /api/v1/users/{userId}/posts"
         )
 
-        private val LOGIN_REQUIRED_APIS = setOf(
+        val LOGIN_REQUIRED_APIS = setOf(
             "POST /api/v1/posts",
             "PUT /api/v1/posts/{postId}",
             "DELETE /api/v1/posts/{postId}",

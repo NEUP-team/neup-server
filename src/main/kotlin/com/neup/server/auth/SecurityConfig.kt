@@ -3,6 +3,8 @@ package com.neup.server.auth
 import com.neup.server.common.ErrorResponseWriter
 import com.neup.server.common.ratelimit.AccountRateLimitFilter
 import com.neup.server.common.ratelimit.RateLimitGuard
+import com.neup.server.consent.ConsentFilter
+import com.neup.server.consent.ConsentService
 import com.neup.server.sanction.BannedUserFilter
 import com.neup.server.sanction.SanctionService
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -33,6 +35,7 @@ class SecurityConfig(private val properties: AuthProperties) {
         entryPoint: ApiAuthenticationEntryPoint,
         rateLimitGuard: RateLimitGuard,
         sanctionService: SanctionService,
+        consentService: ConsentService,
         errorResponseWriter: ErrorResponseWriter
     ): SecurityFilterChain {
         http
@@ -60,6 +63,7 @@ class SecurityConfig(private val properties: AuthProperties) {
             }
             .addFilterBefore(AccountRateLimitFilter(rateLimitGuard), AuthorizationFilter::class.java)
             .addFilterAfter(BannedUserFilter(sanctionService, errorResponseWriter), AccountRateLimitFilter::class.java)
+            .addFilterAfter(ConsentFilter(consentService, errorResponseWriter), BannedUserFilter::class.java)
             .authorizeHttpRequests {
                 it.requestMatchers("/error").permitAll()
                 it.requestMatchers("/api/v1/auth/**").permitAll()

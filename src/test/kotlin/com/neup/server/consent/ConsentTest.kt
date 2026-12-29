@@ -295,7 +295,7 @@ class ConsentTest(
             userConsentRepository = userConsentRepository,
             userRepository = userRepository,
             rateLimiter = RateLimiter(rateLimitProperties, clock),
-            properties = ConsentProperties(termsVersion, maxChangesPerMinute = 10),
+            properties = ConsentProperties(termsVersion, maxChangesPerMinute = 10, enforced = false),
             clock = clock
         )
     }
