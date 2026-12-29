@@ -400,6 +400,20 @@ class SanctionTest(
     }
 
     @Test
+    fun `안내나 쓰기 정지만 받은 사람은 그대로 로그인한다`() {
+        val providerUserId = UUID.randomUUID().toString()
+        val userId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
+        userService.changeNickname(userId, "늪${UUID.randomUUID().toString().take(8).replace("-", "")}")
+
+        repeat(2) {
+            remove(actions.createPostId(userId))
+            assertEquals(CALLBACK_URL, login(providerUserId).redirectedUrl)
+        }
+
+        assertEquals(2, levelOf(userId))
+    }
+
+    @Test
     fun `제재 조회는 로그인한 나의 것만 돌려준다`() {
         val suspendedId = newSuspendedUserId()
 
