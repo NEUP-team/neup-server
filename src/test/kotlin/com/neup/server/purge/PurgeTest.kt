@@ -216,7 +216,7 @@ class PurgeTest(
         val nicknames = sanctionedIds.map { assertNotNull(userService.getMe(it).nickname) }
         sanctionedIds.forEach { withdraw(it, "7 days 1 minute") }
 
-        purgeCleanup.purgeExpired()
+        sanctionedIds.forEach { assertTrue(purgeService.purgeUserIfExpired(it)) }
 
         sanctionedIds.forEach { assertFalse(userRepository.existsById(it)) }
         nicknames.forEach { nickname ->
