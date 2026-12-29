@@ -43,15 +43,17 @@ class PostController(
     @GetMapping
     fun getPosts(
         @RequestParam(required = false) category: PostCategory?,
-        @RequestParam(required = false) hook: PostHook?,
+        @RequestParam(required = false) @Size(max = MAX_HOOK_FILTERS) hook: List<PostHook?>?,
         @RequestParam(required = false) @Size(max = 30) @Pattern(regexp = TextPatterns.SINGLE_LINE) keyword: String?,
         @AuthenticationPrincipal jwt: Jwt?,
         @RequestParam(defaultValue = "1") @Min(1) page: Int,
         @RequestParam(defaultValue = "20") @Min(1) @Max(50) size: Int
     ): PostPageResponse {
         val viewerId = jwt?.userId()
-        if (keyword == null) return postService.getPage(category, hook, viewerId, page, size)
-        return postService.search(keyword, category, hook, viewerId, page, size)
+        // 빈 값(hook=)은 null로 들어오고, 고르지 않은 것으로 봅니다.
+        val hooks = hook.orEmpty().filterNotNull().toSet()
+        if (keyword == null) return postService.getPage(category, hooks, viewerId, page, size)
+        return postService.search(keyword, category, hooks, viewerId, page, size)
     }
 
     @GetMapping("/{postId}")
@@ -82,5 +84,10 @@ class PostController(
         @PathVariable postId: Long
     ) {
         postService.delete(jwt.userId(), postId)
+    }
+
+    companion object {
+        // 빠지는 포인트의 종류 수입니다. 모두 골라도 되지만 그보다 많이 보낼 일은 없습니다.
+        private const val MAX_HOOK_FILTERS = 8
     }
 }

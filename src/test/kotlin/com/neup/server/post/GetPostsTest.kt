@@ -106,19 +106,69 @@ class GetPostsTest(
     }
 
     @Test
+    fun `빠지는 포인트를 여러 개 고르면 모두 있는 글만 주고 전체 수도 그 글만 센다`() {
+        val authorId = users.newAuthorId()
+        val exactId = createPostId(authorId, postBody(category = "\"HOBBY\"", hooks = "[\"COMFORT\",\"CUTENESS\"]"))
+        val comfortHooks = "[\"COMFORT\",\"WORLDVIEW\"]"
+        createPostId(authorId, postBody(category = "\"HOBBY\"", hooks = comfortHooks))
+        createPostId(authorId, postBody(category = "\"HOBBY\"", hooks = "[\"CUTENESS\"]"))
+        createPostId(authorId, postBody(category = "\"HOBBY\"", hooks = "[]"))
+        val moreHooks = "[\"COMFORT\",\"CUTENESS\",\"RELATIONSHIP\"]"
+        val moreId = createPostId(authorId, postBody(category = "\"IDOL\"", hooks = moreHooks))
+        val query = "hook=COMFORT&hook=CUTENESS"
+
+        assertPage(getPage(query), listOf(moreId, exactId), page = 1, totalPages = 1, totalCount = 2)
+        assertPage(getPage("$query&page=2&size=1"), listOf(exactId), page = 2, totalPages = 2, totalCount = 2)
+        assertPage(getPage("$query&category=IDOL"), listOf(moreId), page = 1, totalPages = 1, totalCount = 1)
+        assertPage(getPage("$query&hook=RELATIONSHIP"), listOf(moreId), page = 1, totalPages = 1, totalCount = 1)
+        assertPage(getPage("$query&hook=GROWTH_STORY"), emptyList(), page = 1, totalPages = 0, totalCount = 0)
+    }
+
+    @Test
+    fun `겹치는 빠지는 포인트는 하나로 보고 빈 값은 고르지 않은 것으로 본다`() {
+        val authorId = users.newAuthorId()
+        val comfortId = createPostId(authorId, postBody(hooks = "[\"COMFORT\"]"))
+        val noHookId = createPostId(authorId, postBody(hooks = "[]"))
+
+        listOf("hook=COMFORT&hook=COMFORT", "hook=&hook=COMFORT", "hook=COMFORT&hook=").forEach { query ->
+            assertPage(getPage(query), listOf(comfortId), page = 1, totalPages = 1, totalCount = 1)
+        }
+        listOf("hook=", "hook=&hook=").forEach { query ->
+            assertPage(getPage(query), listOf(noHookId, comfortId), page = 1, totalPages = 1, totalCount = 2)
+        }
+    }
+
+    @Test
+    fun `빠지는 포인트는 모두 골라도 되지만 종류 수보다 많이 보내면 400으로 응답한다`() {
+        createPostId(users.newAuthorId(), postBody(hooks = "[\"COMFORT\"]"))
+        val allHooks = PostHook.entries.joinToString("&") { "hook=${it.name}" }
+
+        assertPage(getPage(allHooks), emptyList(), page = 1, totalPages = 0, totalCount = 0)
+        listOf("$allHooks&hook=COMFORT", List(300) { "hook=COMFORT" }.joinToString("&")).forEach { query ->
+            mockMvc.get("/api/v1/posts?$query").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("INVALID_REQUEST") }
+            }
+        }
+    }
+
+    @Test
     fun `지운 글은 목록과 전체 수에서 빠진다`() {
         val authorId = users.newAuthorId()
-        val keptId = createPostId(authorId, postBody())
-        val deletedId = createPostId(authorId, postBody())
+        val hooks = "[\"COMFORT\",\"CUTENESS\"]"
+        val keptId = createPostId(authorId, postBody(hooks = hooks))
+        val deletedId = createPostId(authorId, postBody(hooks = hooks))
         mockMvc.delete("/api/v1/posts/$deletedId") { users.bearer(this, authorId) }.andExpect { status { isNoContent() } }
 
-        assertPage(getPage(""), listOf(keptId), page = 1, totalPages = 1, totalCount = 1)
+        listOf("", "hook=COMFORT&hook=CUTENESS").forEach { query ->
+            assertPage(getPage(query), listOf(keptId), page = 1, totalPages = 1, totalCount = 1)
+        }
     }
 
     @Test
     fun `잘못된 쿼리는 400으로 응답한다`() {
         val invalidPages = listOf("page=0", "page=-1", "page=abc", "page=1.5", "page=2147483648")
-        val invalidQueries = listOf("size=0", "size=51", "size=abc", "category=LOVE", "category=hobby", "hook=LOVE")
+        val invalidQueries = listOf("size=0", "size=51", "size=abc", "category=LOVE", "category=hobby", "hook=LOVE", "hook=COMFORT&hook=LOVE")
         (invalidPages + invalidQueries).forEach { query ->
             mockMvc.get("/api/v1/posts?$query").andExpect {
                 status { isBadRequest() }
@@ -142,8 +192,8 @@ class GetPostsTest(
             connection.createStatement().use { it.execute("lock table posts in access exclusive mode") }
             try {
                 assertTimeoutPreemptively(Duration.ofSeconds(20)) {
-                    assertFailsWith<QueryTimeoutException> { postRepository.countPosts(null, null) }
-                    assertFailsWith<QueryTimeoutException> { postRepository.findPage(null, null, PageRequest.of(0, 1)) }
+                    assertFailsWith<QueryTimeoutException> { postRepository.countPosts(null, emptySet(), 0) }
+                    assertFailsWith<QueryTimeoutException> { postRepository.findPage(null, emptySet(), 0, PageRequest.of(0, 1)) }
                 }
             } finally {
                 connection.rollback()
