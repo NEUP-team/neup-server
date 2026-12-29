@@ -8,20 +8,25 @@ import com.neup.server.post.PostHookCount
 import com.neup.server.post.PostRepository
 import com.neup.server.purge.PurgeService
 import com.neup.server.sanction.SanctionService
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
 
 @Service
+@EnableConfigurationProperties(NicknameProperties::class)
 class UserService(
     private val userRepository: UserRepository,
+    private val blockedNicknameRepository: BlockedNicknameRepository,
     private val postRepository: PostRepository,
     private val bookmarkRepository: BookmarkRepository,
     private val withdrawalService: WithdrawalService,
     private val purgeService: PurgeService,
     private val sanctionService: SanctionService,
     private val randomNicknameGenerator: RandomNicknameGenerator,
+    private val nicknameProperties: NicknameProperties,
     private val clock: Clock
 ) {
 
@@ -41,7 +46,7 @@ class UserService(
     }
 
     @Transactional(readOnly = true)
-    fun getMe(userId: Long): UserResponse = UserResponse.from(findUser(userId))
+    fun getMe(userId: Long): UserResponse = createResponse(findUser(userId))
 
     @Transactional(readOnly = true)
     fun getStats(userId: Long): UserStatsResponse {
@@ -65,19 +70,35 @@ class UserService(
 
     @Transactional
     fun changeNickname(userId: Long, nickname: String): UserResponse {
-        val user = findUser(userId)
-        if (userRepository.existsNicknameOfOtherUser(nickname, userId)) {
+        // 여러 탭에서 동시에 바꿔도 한 번만 바뀌게 잠급니다.
+        val user = userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+        if (!user.hasTemporaryNickname && user.nickname == nickname) return createResponse(user)
+        if (findNicknameChangeableAt(user) != null) throw ApiException(ErrorCode.NICKNAME_CHANGE_LIMITED)
+        val isOnlyCaseChanged = nickname.equals(user.nickname, ignoreCase = true)
+        // 제재받은 사람이 막 놓은 닉네임을 가져가지 못하게, 쓰는 사람이 있는지 먼저 보고 막은 닉네임인지 나중에 봅니다.
+        // 제재받은 닉네임인지 드러나지 않게, 둘 다 똑같이 응답합니다.
+        if (userRepository.existsNicknameOfOtherUser(nickname, userId) ||
+            (!isOnlyCaseChanged && blockedNicknameRepository.isBlocked(nickname))
+        ) {
             throw ApiException(ErrorCode.NICKNAME_DUPLICATED)
         }
-        user.changeNickname(nickname)
+        val now = clock.instant()
+        // 대소문자만 바꾸면 여전히 본인이 쓰는 닉네임이라 막지 않습니다.
+        if (!isOnlyCaseChanged) blockedNicknameRepository.blockNicknameIfSanctioned(userId, now)
+        user.changeNickname(nickname, now)
         try {
             userRepository.flush()
         } catch (_: DataIntegrityViolationException) {
             // 확인과 저장 사이에 다른 사람이 같은 닉네임을 먼저 가져간 경우입니다.
             throw ApiException(ErrorCode.NICKNAME_DUPLICATED)
         }
-        return UserResponse.from(user)
+        return createResponse(user)
     }
+
+    private fun createResponse(user: User): UserResponse = UserResponse.from(user, findNicknameChangeableAt(user))
+
+    private fun findNicknameChangeableAt(user: User): Instant? =
+        user.nicknameChangedAt?.plus(nicknameProperties.changeInterval)?.takeIf { it.isAfter(clock.instant()) }
 
     private fun create(provider: AuthProvider, providerUserId: String): LoginUser {
         repeat(MAX_NICKNAME_ATTEMPTS) {

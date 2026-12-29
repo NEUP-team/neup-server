@@ -11,12 +11,15 @@ interface UserRepository : JpaRepository<User, Long> {
 
     fun findByProviderAndProviderUserId(provider: AuthProvider, providerUserId: String): User?
 
-    // 같은 계정의 동시 로그인이나 닉네임 중복이면 오류 대신 0을 돌려줘, 트랜잭션을 깨지 않고 다시 시도할 수 있게 합니다.
+    // 같은 계정의 동시 로그인이나 닉네임 중복, 막은 닉네임이면 오류 대신 0을 돌려줘, 트랜잭션을 깨지 않고 다시 시도할 수 있게 합니다.
     @Modifying
     @Query(
         value = """
         insert into users (provider, provider_user_id, nickname, has_temporary_nickname, created_at)
-        values (:provider, :providerUserId, :nickname, true, :createdAt)
+        select :provider, :providerUserId, :nickname, true, :createdAt
+        where not exists (
+            select 1 from blocked_nicknames where lower(nickname) = lower(:nickname) and not is_allowed
+        )
         on conflict do nothing
         """,
         nativeQuery = true
