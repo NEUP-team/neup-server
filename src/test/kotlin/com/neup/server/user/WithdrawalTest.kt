@@ -116,6 +116,7 @@ class WithdrawalTest(
             Triple(HttpMethod.GET, "/users/me/stats", null),
             Triple(HttpMethod.GET, "/users/me/posts", null),
             Triple(HttpMethod.GET, "/users/me/bookmarks", null),
+            Triple(HttpMethod.GET, "/users/me/thanks", null),
             Triple(HttpMethod.GET, "/users/me/reactions", null),
             Triple(HttpMethod.GET, "/users/me/reactions/unseen-count", null),
             Triple(HttpMethod.POST, "/users/me/reactions/seen", null),

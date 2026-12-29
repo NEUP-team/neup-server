@@ -67,6 +67,8 @@ class PostListItemTest(
         paths.forEach { path -> assertEquals(expected, statesOf(getBody(path, viewerId)) - basePostId, path) }
         val bookmarks = statesOf(getBody("/api/v1/users/me/bookmarks", viewerId))
         assertEquals(expected.filterKeys { it == bookmarkedId }, bookmarks)
+        val thanks = statesOf(getBody("/api/v1/users/me/thanks", viewerId))
+        assertEquals(expected.filterKeys { it == thankedId }, thanks)
     }
 
     @Test
@@ -163,11 +165,12 @@ class PostListItemTest(
             "/api/v1/posts/$basePostId/related-posts" to viewerId,
             "/api/v1/users/$authorId/posts" to viewerId,
             "/api/v1/users/me/posts" to authorId,
-            "/api/v1/users/me/bookmarks" to viewerId
+            "/api/v1/users/me/bookmarks" to viewerId,
+            "/api/v1/users/me/thanks" to viewerId
         )
-        react(createPostId(authorId, guides), "bookmarks", viewerId)
+        reactAll(createPostId(authorId, guides), viewerId)
         val countsOfOne = paths.map { (path, userId) -> countStatements(path, userId) }
-        repeat(4) { react(createPostId(authorId, guides), "bookmarks", viewerId) }
+        repeat(4) { reactAll(createPostId(authorId, guides), viewerId) }
 
         assertEquals(countsOfOne, paths.map { (path, userId) -> countStatements(path, userId) })
     }
@@ -183,6 +186,10 @@ class PostListItemTest(
                 jsonPath("$.code") { value("UNAUTHORIZED") }
             }
         }
+    }
+
+    private fun reactAll(postId: Long, userId: Long) {
+        listOf("thanks", "bookmarks").forEach { kind -> react(postId, kind, userId) }
     }
 
     private fun countStatements(path: String, viewerId: Long): Int {

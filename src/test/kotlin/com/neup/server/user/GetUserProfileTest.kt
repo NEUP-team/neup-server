@@ -39,6 +39,7 @@ class GetUserProfileTest(
             jsonPath("$.nickname") { value(nickname) }
             jsonPath("$.thanksCount") { doesNotExist() }
             jsonPath("$.bookmarkCount") { doesNotExist() }
+            jsonPath("$.thankedPostCount") { doesNotExist() }
             jsonPath("$.postCount") { doesNotExist() }
         }
     }
