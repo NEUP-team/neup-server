@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -79,6 +80,8 @@ class PurgeTest(
         actions.deleteComment(otherPostId, deletedCommentId, leaverId)
         val removedCommentId = actions.createCommentId(otherPostId, leaverId)
         hide("COMMENT", otherPostId, removedCommentId, "REMOVED")
+        agreeToTerms(leaverId)
+        agreeToTerms(otherId)
         withdraw(leaverId, "7 days 1 minute")
         authService.issueRefreshToken(leaverId)
 
@@ -87,6 +90,8 @@ class PurgeTest(
         assertFalse(userRepository.existsById(leaverId))
         assertEquals(emptyMap(), rowCountsOfPost(leaverPostId))
         assertEquals(emptyMap(), rowCountsOfUser(leaverId))
+        assertEquals(1, count("user_terms_agreements where user_id = $otherId"))
+        assertEquals(1, count("user_consents where user_id = $otherId"))
         assertEquals(0, count("hidden_contents where comment_id = $removedCommentId"))
         assertEquals(listOf(keptCommentId), idsOf("post_comments where post_id = $otherPostId"))
         assertEquals(1, count("post_thanks where post_id = $otherPostId"))
@@ -297,6 +302,14 @@ class PurgeTest(
         jdbcTemplate.update("update users set withdrawn_at = now() - cast(? as interval) where id = ?", ago, userId)
     }
 
+    private fun agreeToTerms(userId: Long) {
+        mockMvc.put("/api/v1/users/me/consent") {
+            users.bearer(this, userId)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"termsVersion":1,"isOver14":true,"isTermsAgreed":true,"isAnalyticsAgreed":true}"""
+        }.andExpect { status { isOk() } }
+    }
+
     private fun hide(targetType: String, postId: Long, commentId: Long?, status: String = "HIDDEN") {
         jdbcTemplate.update(
             """
@@ -364,7 +377,9 @@ class PurgeTest(
             "reactions" to "actor_id",
             "reports" to "reporter_id",
             "reports" to "target_user_id",
-            "hidden_contents" to "target_user_id"
+            "hidden_contents" to "target_user_id",
+            "user_terms_agreements" to "user_id",
+            "user_consents" to "user_id"
         )
     }
 }
