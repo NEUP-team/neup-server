@@ -29,7 +29,7 @@ data class ContentCheckProperties(
 
     data class Ai(
         val enabled: Boolean,
-        // false면 깎아내리는 말도 막지 않고 확인 목록에만 넣습니다.
+        // false면 나쁜 글도 막지 않고 확인 목록에만 넣습니다.
         val blockEnabled: Boolean,
         val url: String,
         val projectId: String,

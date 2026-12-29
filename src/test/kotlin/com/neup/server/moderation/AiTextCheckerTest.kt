@@ -22,11 +22,11 @@ class AiTextCheckerTest {
     }
 
     @Test
-    fun `막기를 끄면 깎아내리는 말도 확인 목록에만 넣고, 켜면 막는다`() {
+    fun `막기를 끄면 나쁜 글도 확인 목록에만 넣고, 켜면 막는다`() {
         server.respond = { it.answer("BLOCK") }
 
-        assertEquals(CheckOutcome(CheckLevel.REVIEW, listOf("AI 최애 비난")), check(blockEnabled = false))
-        assertEquals(CheckOutcome(CheckLevel.BLOCK, listOf("AI 최애 비난")), check(blockEnabled = true))
+        assertEquals(CheckOutcome(CheckLevel.REVIEW, listOf("AI 나쁜 글")), check(blockEnabled = false))
+        assertEquals(CheckOutcome(CheckLevel.BLOCK, listOf("AI 나쁜 글")), check(blockEnabled = true))
     }
 
     @Test

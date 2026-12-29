@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.put
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -35,6 +36,7 @@ class ContentCheckTest(
     @Autowired private val jdbcTemplate: JdbcTemplate,
     @Autowired private val contentChecker: ContentChecker,
     @Autowired private val contentCheckCleanup: ContentCheckCleanup,
+    @Autowired private val properties: ContentCheckProperties,
     @Autowired userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
@@ -159,6 +161,11 @@ class ContentCheckTest(
         users.createPost(authorId).andExpect { status { isCreated() } }
 
         assertEquals(0, count("select count(*) from bashing_check_user_usages where user_id = ?", authorId))
+    }
+
+    @Test
+    fun `한 사람의 AI 검사 한도가 올릴 수 있는 양보다 작지 않아 검사 없이 올릴 수 없다`() {
+        assertTrue(properties.ai.maxChecksPerUserPerDay >= properties.maxUnitsPerUserPerDay)
     }
 
     @Test

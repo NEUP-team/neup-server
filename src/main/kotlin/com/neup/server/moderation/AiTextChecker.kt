@@ -19,7 +19,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-// 욕설 없이 최애를 깎아내리는 말을 AI로 찾습니다. 실패하면 null이고, 비용이 늘지 않게 다시 시도하지 않습니다.
+// 욕설, 음란, 마약, 불법 광고와 최애를 깎아내리는 말을 AI로 찾습니다. 실패하면 null이고, 비용이 늘지 않게 다시 시도하지 않습니다.
 @Component
 class AiTextChecker(
     contentCheckProperties: ContentCheckProperties,
@@ -30,8 +30,7 @@ class AiTextChecker(
     private val properties = contentCheckProperties.ai
     private val restClient = RestClient.builder().requestFactory(requestFactory()).build()
     private val executor = Executors.newVirtualThreadPerTaskExecutor()
-    private val postRules = readRules("bashing-rules-post.md")
-    private val commentRules = readRules("bashing-rules-comment.md")
+    private val rules = ClassPathResource("moderation/ai-check-rules.md").getContentAsString(Charsets.UTF_8)
 
     // 다른 검사와 동시에 기다리게, 보내기만 하고 바로 돌아옵니다.
     fun start(input: AiCheckInput): RunningCheck {
@@ -65,7 +64,6 @@ class AiTextChecker(
 
     private fun requestLabel(input: AiCheckInput): String? {
         val token = accessTokenProvider.find() ?: return null
-        val rules = if (input.comment == null) postRules else commentRules
         // JSON으로 감싸, 글에 따옴표나 칸 이름을 넣어 다른 칸처럼 꾸미지 못하게 합니다.
         val request = AiCheckRequest(
             system = rules,
@@ -90,9 +88,6 @@ class AiTextChecker(
             "ALLOW" -> CheckOutcome.PASS
             else -> null
         }
-
-    private fun readRules(name: String): String =
-        ClassPathResource("moderation/$name").getContentAsString(Charsets.UTF_8)
 
     private fun requestFactory(): SimpleClientHttpRequestFactory {
         val factory = SimpleClientHttpRequestFactory()
@@ -127,7 +122,7 @@ class AiTextChecker(
     companion object {
         private val log = LoggerFactory.getLogger(AiTextChecker::class.java)
         private const val COMPLETED = "end_turn"
-        private const val FOUND = "AI 최애 비난"
-        private const val MAYBE_FOUND = "AI 최애 비난 의심"
+        private const val FOUND = "AI 나쁜 글"
+        private const val MAYBE_FOUND = "AI 나쁜 글 의심"
     }
 }
