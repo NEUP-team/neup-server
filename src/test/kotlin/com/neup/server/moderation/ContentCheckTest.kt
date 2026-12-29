@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.put
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -35,6 +36,7 @@ class ContentCheckTest(
     @Autowired private val jdbcTemplate: JdbcTemplate,
     @Autowired private val contentChecker: ContentChecker,
     @Autowired private val contentCheckCleanup: ContentCheckCleanup,
+    @Autowired private val properties: ContentCheckProperties,
     @Autowired userService: UserService,
     @Autowired accessTokenProvider: AccessTokenProvider
 ) {
@@ -153,12 +155,17 @@ class ContentCheckTest(
     }
 
     @Test
-    fun `AI 비난 검사는 켜지 않으면 보내지도 세지도 않는다`() {
+    fun `AI 검사는 켜지 않으면 보내지도 세지도 않는다`() {
         val authorId = users.newAuthorId()
 
         users.createPost(authorId).andExpect { status { isCreated() } }
 
         assertEquals(0, count("select count(*) from bashing_check_user_usages where user_id = ?", authorId))
+    }
+
+    @Test
+    fun `한 사람의 AI 검사 한도가 올릴 수 있는 양보다 작지 않아 검사 없이 올릴 수 없다`() {
+        assertTrue(properties.ai.maxChecksPerUserPerDay >= properties.maxUnitsPerUserPerDay)
     }
 
     @Test
@@ -231,7 +238,7 @@ class ContentCheckTest(
     fun `동시에 보내도 한 사람의 하루 한도를 넘지 않는다`() {
         val userId = users.newUserId()
         val executor = Executors.newFixedThreadPool(8)
-        val input = BashingInput(subject = "뜨개질", reason = "따뜻해요")
+        val input = AiCheckInput(subject = "뜨개질", reason = "따뜻해요")
         val tasks = List(30) {
             Callable { runCatching { contentChecker.check(userId, CheckTarget.POST, listOf("가".repeat(500)), input) } }
         }

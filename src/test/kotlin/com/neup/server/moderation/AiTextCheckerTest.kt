@@ -1,7 +1,7 @@
 package com.neup.server.moderation
 
-import com.neup.server.moderation.FakeBashingServer.Companion.answer
-import com.neup.server.moderation.FakeBashingServer.Companion.reply
+import com.neup.server.moderation.FakeAiServer.Companion.answer
+import com.neup.server.moderation.FakeAiServer.Companion.reply
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
@@ -12,9 +12,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class BashingCheckerTest {
+class AiTextCheckerTest {
 
-    private val server = FakeBashingServer()
+    private val server = FakeAiServer()
 
     @AfterEach
     fun close() {
@@ -22,11 +22,11 @@ class BashingCheckerTest {
     }
 
     @Test
-    fun `막기를 끄면 깎아내리는 말도 확인 목록에만 넣고, 켜면 막는다`() {
+    fun `막기를 끄면 나쁜 글도 확인 목록에만 넣고, 켜면 막는다`() {
         server.respond = { it.answer("BLOCK") }
 
-        assertEquals(CheckOutcome(CheckLevel.REVIEW, listOf("AI 최애 비난")), check(blockEnabled = false))
-        assertEquals(CheckOutcome(CheckLevel.BLOCK, listOf("AI 최애 비난")), check(blockEnabled = true))
+        assertEquals(CheckOutcome(CheckLevel.REVIEW, listOf("AI 나쁜 글")), check(blockEnabled = false))
+        assertEquals(CheckOutcome(CheckLevel.BLOCK, listOf("AI 나쁜 글")), check(blockEnabled = true))
     }
 
     @Test
@@ -57,21 +57,21 @@ class BashingCheckerTest {
         val failed = CompletableFuture.failedFuture<CheckOutcome?>(IllegalStateException("비밀 이유"))
         val deadline = System.nanoTime() + Duration.ofSeconds(1).toNanos()
 
-        assertNull(BashingChecker.RunningCheck(failed, deadline).await())
+        assertNull(AiTextChecker.RunningCheck(failed, deadline).await())
     }
 
     private fun properties(blockEnabled: Boolean): ContentCheckProperties {
         val timeout = Duration.ofSeconds(5)
         val google = ContentCheckProperties.Google(false, server.googleUrl, server.tokenUrl, 5, timeout, timeout)
-        val bashing = ContentCheckProperties.Bashing(true, blockEnabled, server.aiUrl, "test", 1, 1, timeout)
-        return ContentCheckProperties(5, Duration.ofMinutes(1), Duration.ofDays(30), google, bashing)
+        val ai = ContentCheckProperties.Ai(true, blockEnabled, server.aiUrl, "test", 1, 1, timeout)
+        return ContentCheckProperties(5, Duration.ofMinutes(1), Duration.ofDays(30), google, ai)
     }
 
     private fun check(blockEnabled: Boolean): CheckOutcome? {
         val properties = properties(blockEnabled)
         val tokenProvider = GoogleAccessTokenProvider(properties, Clock.systemUTC())
-        val checker = BashingChecker(properties, tokenProvider, ObjectMapper())
-        val outcome = checker.start(BashingInput(subject = "뜨개질", reason = "따뜻해요")).await()
+        val checker = AiTextChecker(properties, tokenProvider, ObjectMapper())
+        val outcome = checker.start(AiCheckInput(subject = "뜨개질", reason = "따뜻해요")).await()
         checker.close()
         return outcome
     }

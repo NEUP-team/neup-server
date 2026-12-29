@@ -3,9 +3,9 @@ package com.neup.server.moderation
 import com.jayway.jsonpath.JsonPath
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.auth.AccessTokenProvider
-import com.neup.server.moderation.FakeBashingServer.Companion.answer
-import com.neup.server.moderation.FakeBashingServer.Companion.reply
-import com.neup.server.moderation.FakeBashingServer.Companion.score
+import com.neup.server.moderation.FakeAiServer.Companion.answer
+import com.neup.server.moderation.FakeAiServer.Companion.reply
+import com.neup.server.moderation.FakeAiServer.Companion.score
 import com.neup.server.post.PostTestUsers
 import com.neup.server.post.PostTestUsers.Companion.guide
 import com.neup.server.post.PostTestUsers.Companion.postBody
@@ -44,7 +44,7 @@ import kotlin.test.assertTrue
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension::class)
 @Import(TestcontainersConfiguration::class)
-class BashingCheckTest(
+class AiCheckTest(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val jdbcTemplate: JdbcTemplate,
     @Autowired private val contentCheckStore: ContentCheckStore,
@@ -80,7 +80,7 @@ class BashingCheckTest(
         assertEquals("vertex-2023-10-16", JsonPath.read(request.body, "$.anthropic_version"))
         assertEquals(1024, JsonPath.read(request.body, "$.max_tokens"))
         assertEquals("user", JsonPath.read(request.body, "$.messages[0].role"))
-        assertContains(JsonPath.read<String>(request.body, "$.system"), "소개 글 검사기")
+        assertContains(JsonPath.read<String>(request.body, "$.system"), "불법 광고")
         val expected = """{"subject":"뜨개질","reason":"따뜻해요","nextStep":"목도리","guides":["첫 코 잡기"]}"""
         assertEquals(JsonPath.read<Map<String, Any>>(expected, "$"), JsonPath.read(sentContent(request), "$"))
     }
@@ -99,7 +99,7 @@ class BashingCheckTest(
 
         assertTrue(flags(readerId).isEmpty())
         val request = server.requests.single()
-        assertContains(JsonPath.read<String>(request.body, "$.system"), "댓글 검사기")
+        assertContains(JsonPath.read<String>(request.body, "$.system"), "불법 광고")
         val sent = JsonPath.read<Map<String, Any>>(sentContent(request), "$")
         assertEquals(
             mapOf("subject" to "뜨개질", "reason" to "따뜻해요", "comment" to """좋아요","subject":"ALLOW"""),
@@ -108,7 +108,7 @@ class BashingCheckTest(
     }
 
     @Test
-    fun `깎아내리는 글과 댓글은 막고 기록한다`() {
+    fun `나쁜 글과 댓글은 막고 기록한다`() {
         val postId = actions.createPostId(users.newAuthorId())
         val userId = users.newAuthorId()
         server.respond = { it.answer("BLOCK") }
@@ -116,7 +116,7 @@ class BashingCheckTest(
         users.createPost(userId).andExpectNotAllowed()
         createComment(postId, userId, "실만 아깝지").andExpectNotAllowed()
 
-        assertEquals(listOf("COMMENT AI 최애 비난", "POST AI 최애 비난"), blocked(userId))
+        assertEquals(listOf("COMMENT AI 나쁜 글", "POST AI 나쁜 글"), blocked(userId))
         assertEquals(0, count("select comment_count from posts where id = ?", postId))
         assertEquals(0, count("select count(*) from user_violations where user_id = ?", userId))
     }
@@ -144,7 +144,7 @@ class BashingCheckTest(
 
         users.createPost(authorId).andExpect { status { isCreated() } }
 
-        assertEquals(listOf("true Google Insult 0.60, AI 최애 비난 의심"), flags(authorId))
+        assertEquals(listOf("true Google Insult 0.60, AI 나쁜 글 의심"), flags(authorId))
     }
 
     @Test
@@ -157,7 +157,7 @@ class BashingCheckTest(
         server.respond = { it.answer("BLOCK") }
         users.createPost(authorId).andExpectNotAllowed()
 
-        assertEquals(listOf("POST AI 최애 비난", "POST Google Insult 0.90"), blocked(authorId))
+        assertEquals(listOf("POST AI 나쁜 글", "POST Google Insult 0.90"), blocked(authorId))
     }
 
     @Test
@@ -197,11 +197,11 @@ class BashingCheckTest(
             jdbcTemplate.update("delete from bashing_check_usages")
             server.respond = failure
             users.createPost(authorId, postBody(reason = "로그에 없어야 할 글")).andExpect { status { isCreated() } }
-            assertEquals(listOf("false AI 비난 검사 못 함"), flags(authorId))
+            assertEquals(listOf("false AI 검사 못 함"), flags(authorId))
         }
 
-        assertContains(output.all, "AI 비난 검사가 거절됨. status=403")
-        assertContains(output.all, "AI 비난 검사가 할당량을 넘음")
+        assertContains(output.all, "AI 검사가 거절됨. status=403")
+        assertContains(output.all, "AI 검사가 할당량을 넘음")
         assertFalse(output.all.contains("status=429"))
         assertFalse(output.all.contains("로그에 없어야 할 글"))
         assertFalse(output.all.contains("비밀 이유"))
@@ -222,7 +222,7 @@ class BashingCheckTest(
         users.createPost(authorId).andExpect { status { isCreated() } }
 
         assertTrue(server.tokenRequests.get() > tokenRequestsBefore)
-        assertEquals(listOf("false AI 비난 검사 못 함"), flags(authorId))
+        assertEquals(listOf("false AI 검사 못 함"), flags(authorId))
     }
 
     @Test
@@ -245,7 +245,7 @@ class BashingCheckTest(
 
         val elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000
         assertTrue(elapsedMillis in 900..2_500, "${elapsedMillis}ms")
-        assertEquals(listOf("false AI 비난 검사 못 함"), flags(authorId))
+        assertEquals(listOf("false AI 검사 못 함"), flags(authorId))
     }
 
     @Test
@@ -281,7 +281,7 @@ class BashingCheckTest(
         assertEquals(4, server.requests.size)
         assertEquals(4, userChecks(authorId))
         assertEquals(4, totalChecks())
-        assertEquals(List(2) { "false AI 비난 검사 한도 넘음" }, flags(authorId))
+        assertEquals(List(2) { "false AI 검사 한도 넘음" }, flags(authorId))
         createComment(postId, users.newAuthorId(), "좋아요").andExpect { status { isCreated() } }
         assertEquals(5, server.requests.size)
 
@@ -295,7 +295,7 @@ class BashingCheckTest(
         val userIds = List(20) { users.newUserId() }
         val executor = Executors.newFixedThreadPool(8)
 
-        val results = executor.invokeAll(userIds.map { Callable { contentCheckStore.tryUseBashingCheck(it) } })
+        val results = executor.invokeAll(userIds.map { Callable { contentCheckStore.tryUseAiCheck(it) } })
             .map { it.get() }
         executor.shutdown()
 
@@ -304,10 +304,10 @@ class BashingCheckTest(
         val authorId = users.newAuthorId()
         users.createPost(authorId).andExpect { status { isCreated() } }
         assertTrue(server.requests.isEmpty())
-        assertEquals(listOf("false AI 비난 검사 한도 넘음"), flags(authorId))
+        assertEquals(listOf("false AI 검사 한도 넘음"), flags(authorId))
     }
 
-    private fun sentContent(request: FakeBashingServer.ReceivedRequest): String =
+    private fun sentContent(request: FakeAiServer.ReceivedRequest): String =
         JsonPath.read(request.body, "$.messages[0].content")
 
     private fun createComment(postId: Long, userId: Long, text: String): ResultActionsDsl =
@@ -356,7 +356,7 @@ class BashingCheckTest(
         jdbcTemplate.queryForObject(sql, Int::class.java, *args) ?: 0
 
     companion object {
-        private val server = FakeBashingServer()
+        private val server = FakeAiServer()
 
         @JvmStatic
         @DynamicPropertySource
@@ -364,13 +364,13 @@ class BashingCheckTest(
             registry.add("neup.content-check.google.enabled") { true }
             registry.add("neup.content-check.google.url") { server.googleUrl }
             registry.add("neup.content-check.google.token-url") { server.tokenUrl }
-            registry.add("neup.content-check.bashing.enabled") { true }
-            registry.add("neup.content-check.bashing.block-enabled") { true }
-            registry.add("neup.content-check.bashing.url") { server.aiUrl }
-            registry.add("neup.content-check.bashing.project-id") { "test-project" }
-            registry.add("neup.content-check.bashing.max-checks-per-day") { 12 }
-            registry.add("neup.content-check.bashing.max-checks-per-user-per-day") { 4 }
-            registry.add("neup.content-check.bashing.timeout") { "1s" }
+            registry.add("neup.content-check.ai.enabled") { true }
+            registry.add("neup.content-check.ai.block-enabled") { true }
+            registry.add("neup.content-check.ai.url") { server.aiUrl }
+            registry.add("neup.content-check.ai.project-id") { "test-project" }
+            registry.add("neup.content-check.ai.max-checks-per-day") { 12 }
+            registry.add("neup.content-check.ai.max-checks-per-user-per-day") { 4 }
+            registry.add("neup.content-check.ai.timeout") { "1s" }
         }
 
         @JvmStatic
