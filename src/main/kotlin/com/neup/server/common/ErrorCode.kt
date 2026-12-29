@@ -13,6 +13,7 @@ enum class ErrorCode(
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "다시 로그인해 주세요."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     NICKNAME_REQUIRED(HttpStatus.FORBIDDEN, "닉네임을 먼저 정해 주세요."),
+    NICKNAME_CHANGE_LIMITED(HttpStatus.FORBIDDEN, "닉네임을 바꾼 지 얼마 되지 않아 아직 바꿀 수 없습니다."),
     CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "약관 동의가 먼저 필요합니다."),
     CANNOT_THANK_OWN_POST(HttpStatus.FORBIDDEN, "내 글에는 덕분에 빠졌어요를 보낼 수 없습니다."),
     CANNOT_BOOKMARK_OWN_POST(HttpStatus.FORBIDDEN, "내 글은 담아 둘 수 없습니다."),

@@ -35,6 +35,10 @@ class User(
     var hasTemporaryNickname: Boolean = false
         protected set
 
+    @Column
+    var nicknameChangedAt: Instant? = null
+        protected set
+
     @Column(nullable = false)
     var lastSeenReactionId: Long = 0
         protected set
@@ -44,7 +48,9 @@ class User(
     var withdrawnAt: Instant? = null
         protected set
 
-    fun changeNickname(newNickname: String) {
+    // 처음 정하는 것은 바꾼 것으로 세지 않습니다.
+    fun changeNickname(newNickname: String, now: Instant) {
+        if (nickname != null && !hasTemporaryNickname) nicknameChangedAt = now
         nickname = newNickname
         hasTemporaryNickname = false
     }

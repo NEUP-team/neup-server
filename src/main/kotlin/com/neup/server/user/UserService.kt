@@ -8,12 +8,15 @@ import com.neup.server.post.PostHookCount
 import com.neup.server.post.PostRepository
 import com.neup.server.purge.PurgeService
 import com.neup.server.sanction.SanctionService
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
 
 @Service
+@EnableConfigurationProperties(NicknameProperties::class)
 class UserService(
     private val userRepository: UserRepository,
     private val postRepository: PostRepository,
@@ -22,6 +25,7 @@ class UserService(
     private val purgeService: PurgeService,
     private val sanctionService: SanctionService,
     private val randomNicknameGenerator: RandomNicknameGenerator,
+    private val nicknameProperties: NicknameProperties,
     private val clock: Clock
 ) {
 
@@ -41,7 +45,7 @@ class UserService(
     }
 
     @Transactional(readOnly = true)
-    fun getMe(userId: Long): UserResponse = UserResponse.from(findUser(userId))
+    fun getMe(userId: Long): UserResponse = createResponse(findUser(userId))
 
     @Transactional(readOnly = true)
     fun getStats(userId: Long): UserStatsResponse {
@@ -65,19 +69,27 @@ class UserService(
 
     @Transactional
     fun changeNickname(userId: Long, nickname: String): UserResponse {
-        val user = findUser(userId)
+        // 여러 탭에서 동시에 바꿔도 한 번만 바뀌게 잠급니다.
+        val user = userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
+        if (!user.hasTemporaryNickname && user.nickname == nickname) return createResponse(user)
+        if (findNicknameChangeableAt(user) != null) throw ApiException(ErrorCode.NICKNAME_CHANGE_LIMITED)
         if (userRepository.existsNicknameOfOtherUser(nickname, userId)) {
             throw ApiException(ErrorCode.NICKNAME_DUPLICATED)
         }
-        user.changeNickname(nickname)
+        user.changeNickname(nickname, clock.instant())
         try {
             userRepository.flush()
         } catch (_: DataIntegrityViolationException) {
             // 확인과 저장 사이에 다른 사람이 같은 닉네임을 먼저 가져간 경우입니다.
             throw ApiException(ErrorCode.NICKNAME_DUPLICATED)
         }
-        return UserResponse.from(user)
+        return createResponse(user)
     }
+
+    private fun createResponse(user: User): UserResponse = UserResponse.from(user, findNicknameChangeableAt(user))
+
+    private fun findNicknameChangeableAt(user: User): Instant? =
+        user.nicknameChangedAt?.plus(nicknameProperties.changeInterval)?.takeIf { it.isAfter(clock.instant()) }
 
     private fun create(provider: AuthProvider, providerUserId: String): LoginUser {
         repeat(MAX_NICKNAME_ATTEMPTS) {
