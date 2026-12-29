@@ -62,7 +62,7 @@ class GetMyStatsTest(
     }
 
     @Test
-    fun `쓴 글과 담은 글이 없으면 모두 0이다`() {
+    fun `쓴 글과 담은 글과 보낸 글이 없으면 모두 0이다`() {
         val myId = users.newUserId()
 
         getStats(myId).andExpect {
@@ -70,6 +70,7 @@ class GetMyStatsTest(
             jsonPath("$.postCount") { value(0) }
             jsonPath("$.thanksCount") { value(0) }
             jsonPath("$.bookmarkCount") { value(0) }
+            jsonPath("$.thankedPostCount") { value(0) }
         }
     }
 
@@ -90,6 +91,27 @@ class GetMyStatsTest(
         mockMvc.delete("/api/v1/posts/$firstPostId/bookmarks") { users.bearer(this, myId) }.andExpect { status { isOk() } }
         getStats(myId).andExpect {
             jsonPath("$.bookmarkCount") { value(1) }
+        }
+    }
+
+    @Test
+    fun `내가 덕분에 빠졌어요를 보낸 글 수를 주고 취소하면 줄어든다`() {
+        val myId = users.newAuthorId()
+        val authorId = users.newAuthorId()
+        val firstPostId = createPostId(authorId)
+        val secondPostId = createPostId(authorId)
+        sendThanks(firstPostId, myId)
+        sendThanks(secondPostId, myId)
+        sendThanks(firstPostId, users.newAuthorId())
+        sendThanks(createPostId(myId), authorId)
+
+        getStats(myId).andExpect {
+            jsonPath("$.thankedPostCount") { value(2) }
+            jsonPath("$.thanksCount") { value(1) }
+        }
+        mockMvc.delete("/api/v1/posts/$firstPostId/thanks") { users.bearer(this, myId) }.andExpect { status { isOk() } }
+        getStats(myId).andExpect {
+            jsonPath("$.thankedPostCount") { value(1) }
         }
     }
 

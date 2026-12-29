@@ -8,6 +8,7 @@ import com.neup.server.post.PostHookCount
 import com.neup.server.post.PostRepository
 import com.neup.server.purge.PurgeService
 import com.neup.server.sanction.SanctionService
+import com.neup.server.thanks.ThanksRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
@@ -22,6 +23,7 @@ class UserService(
     private val blockedNicknameRepository: BlockedNicknameRepository,
     private val postRepository: PostRepository,
     private val bookmarkRepository: BookmarkRepository,
+    private val thanksRepository: ThanksRepository,
     private val withdrawalService: WithdrawalService,
     private val purgeService: PurgeService,
     private val sanctionService: SanctionService,
@@ -53,7 +55,8 @@ class UserService(
         val user = findUser(userId)
         val stats = postRepository.findStatsWithHiddenByAuthorId(user.id)
         val bookmarkCount = bookmarkRepository.countByUserId(user.id)
-        return UserStatsResponse.from(stats, bookmarkCount, findTopHooks(user.id))
+        val thankedPostCount = thanksRepository.countByUserId(user.id)
+        return UserStatsResponse.from(stats, bookmarkCount, thankedPostCount, findTopHooks(user.id))
     }
 
     // 보이는 소개 글이 있는 사람만 보여 줘, 글을 쓰지 않은 사람의 닉네임과 가입 여부를 번호로 훑어 알아내지 못하게 합니다.

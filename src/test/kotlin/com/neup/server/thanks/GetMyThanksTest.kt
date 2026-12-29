@@ -111,7 +111,7 @@ class GetMyThanksTest(
     }
 
     @Test
-    fun `지운 글과 숨긴 글과 탈퇴한 사람의 글은 빠지고 남은 글로 페이지를 채운다`() {
+    fun `지운 글과 숨긴 글과 탈퇴한 사람의 글은 목록과 전체 개수에서 빠지고 남은 글로 페이지를 채운다`() {
         val myId = users.newAuthorId()
         val leaverId = users.newAuthorId()
         val leaverPostId = createPostId(leaverId)
@@ -125,9 +125,11 @@ class GetMyThanksTest(
         val page = getMyPage(myId, "size=2")
         assertEquals(listOf(newPostId, oldPostId), ids(page))
         assertNull(nextCursor(page))
+        assertEquals(2, getThankedPostCount(myId))
 
         jdbcTemplate.update("update posts set hidden_at = null where id = ?", hiddenPostId)
         assertEquals(listOf(newPostId, hiddenPostId, oldPostId), ids(getMyPage(myId, "")))
+        assertEquals(3, getThankedPostCount(myId))
     }
 
     @Test
@@ -216,6 +218,11 @@ class GetMyThanksTest(
         mockMvc.get("/api/v1/users/me/thanks?$query") { users.bearer(this, userId) }
             .andExpect { status { isOk() } }
             .andReturn().response.contentAsString
+
+    private fun getThankedPostCount(userId: Long): Int {
+        val response = mockMvc.get("/api/v1/users/me/stats") { users.bearer(this, userId) }.andReturn().response
+        return JsonPath.read(response.contentAsString, "$.thankedPostCount")
+    }
 
     private fun ids(page: String): List<Long> = JsonPath.read<List<Number>>(page, "$.items[*].id").map { it.toLong() }
 

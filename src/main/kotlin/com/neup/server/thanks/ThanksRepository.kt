@@ -28,6 +28,16 @@ interface ThanksRepository : JpaRepository<Thanks, ThanksId> {
 
     @Query(
         """
+        select count(t) from Thanks t
+        join Post p on p.id = t.id.postId
+        where t.id.userId = :userId
+          and p.deletedAt is null and p.hiddenAt is null and p.author.withdrawnAt is null
+        """
+    )
+    fun countByUserId(userId: Long): Long
+
+    @Query(
+        """
         select t from Thanks t
         join Post p on p.id = t.id.postId
         where t.id.userId = :userId
