@@ -1,5 +1,6 @@
 package com.neup.server.post
 
+import com.neup.server.moderation.BashingInput
 import com.neup.server.moderation.CheckTarget
 import com.neup.server.moderation.CheckedContent
 import com.neup.server.moderation.ContentChecker
@@ -14,7 +15,7 @@ class PostWriteService(
 
     fun create(userId: Long, request: PostRequest): PostDetailResponse {
         postService.checkCanCreate(userId)
-        val checked = contentChecker.check(userId, CheckTarget.POST, textsOf(request))
+        val checked = contentChecker.check(userId, CheckTarget.POST, textsOf(request), bashingInputOf(request))
         return postService.create(userId, request, checked)
     }
 
@@ -25,11 +26,19 @@ class PostWriteService(
         val checked = if (newTexts == currentTexts) {
             CheckedContent.CLEAN
         } else {
-            contentChecker.check(userId, CheckTarget.POST, newTexts)
+            contentChecker.check(userId, CheckTarget.POST, newTexts, bashingInputOf(request))
         }
         return postService.edit(userId, postId, request, checked)
     }
 
     private fun textsOf(request: PostRequest): List<String> =
         PostTexts.of(request.subjectName, request.reason, request.nextStep, request.guides.map { it.title })
+
+    private fun bashingInputOf(request: PostRequest): BashingInput =
+        BashingInput(
+            subject = request.subjectName.trim(),
+            reason = request.reason.trim(),
+            nextStep = request.nextStep?.trim(),
+            guides = request.guides.map { it.title.trim() }
+        )
 }

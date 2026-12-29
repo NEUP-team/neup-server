@@ -269,6 +269,15 @@ interface PostRepository : JpaRepository<Post, Long> {
 
     @Query(
         """
+        select new com.neup.server.post.CommentTarget(p.author.id, p.subjectName, p.reason) from Post p
+        where p.id = :postId
+          and p.deletedAt is null and p.hiddenAt is null and p.author.withdrawnAt is null
+        """
+    )
+    fun findCommentTargetById(postId: Long): CommentTarget?
+
+    @Query(
+        """
         select p.thanksCount from Post p
         where p.id = :postId
           and p.deletedAt is null and p.hiddenAt is null and p.author.withdrawnAt is null

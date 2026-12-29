@@ -1,0 +1,78 @@
+package com.neup.server.moderation
+
+import com.neup.server.moderation.FakeBashingServer.Companion.answer
+import com.neup.server.moderation.FakeBashingServer.Companion.reply
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
+import java.time.Clock
+import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class BashingCheckerTest {
+
+    private val server = FakeBashingServer()
+
+    @AfterEach
+    fun close() {
+        server.close()
+    }
+
+    @Test
+    fun `막기를 끄면 깎아내리는 말도 확인 목록에만 넣고, 켜면 막는다`() {
+        server.respond = { it.answer("BLOCK") }
+
+        assertEquals(CheckOutcome(CheckLevel.REVIEW, listOf("AI 최애 비난")), check(blockEnabled = false))
+        assertEquals(CheckOutcome(CheckLevel.BLOCK, listOf("AI 최애 비난")), check(blockEnabled = true))
+    }
+
+    @Test
+    fun `생각한 내용에 다른 답이 있어도 마지막 답만 읽는다`() {
+        server.respond = {
+            val content = """[{"type":"text","text":"BLOCK"},{"type":"text","text":"ALLOW"},{"type":"thinking","text":"BLOCK"}]"""
+            it.reply(200, """{"content":$content,"stop_reason":"end_turn"}""")
+        }
+
+        assertEquals(CheckOutcome.PASS, check(blockEnabled = true))
+    }
+
+    @Test
+    fun `토큰을 받지 못하면 AI와 Google에 보내지 않고 검사하지 못한 것으로 본다`() {
+        server.respondToken = { it.reply(200, "") }
+        server.respondGoogle = { error("토큰 없이 보냄") }
+        val properties = properties(blockEnabled = true)
+        val googleTextChecker = GoogleTextChecker(properties, GoogleAccessTokenProvider(properties, Clock.systemUTC()))
+
+        assertNull(check(blockEnabled = true))
+        assertNull(googleTextChecker.check("뜨개질"))
+        assertEquals(2, server.tokenRequests.get())
+        assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun `예상하지 못한 오류가 나도 글쓰기를 막지 않고 검사하지 못한 것으로 본다`() {
+        val failed = CompletableFuture.failedFuture<CheckOutcome?>(IllegalStateException("비밀 이유"))
+        val deadline = System.nanoTime() + Duration.ofSeconds(1).toNanos()
+
+        assertNull(BashingChecker.RunningCheck(failed, deadline).await())
+    }
+
+    private fun properties(blockEnabled: Boolean): ContentCheckProperties {
+        val timeout = Duration.ofSeconds(5)
+        val google = ContentCheckProperties.Google(false, server.googleUrl, server.tokenUrl, 5, timeout, timeout)
+        val bashing = ContentCheckProperties.Bashing(true, blockEnabled, server.aiUrl, "test", 1, 1, timeout)
+        return ContentCheckProperties(5, Duration.ofMinutes(1), Duration.ofDays(30), google, bashing)
+    }
+
+    private fun check(blockEnabled: Boolean): CheckOutcome? {
+        val properties = properties(blockEnabled)
+        val tokenProvider = GoogleAccessTokenProvider(properties, Clock.systemUTC())
+        val checker = BashingChecker(properties, tokenProvider, ObjectMapper())
+        val outcome = checker.start(BashingInput(subject = "뜨개질", reason = "따뜻해요")).await()
+        checker.close()
+        return outcome
+    }
+}

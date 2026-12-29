@@ -153,6 +153,15 @@ class ContentCheckTest(
     }
 
     @Test
+    fun `AI 비난 검사는 켜지 않으면 보내지도 세지도 않는다`() {
+        val authorId = users.newAuthorId()
+
+        users.createPost(authorId).andExpect { status { isCreated() } }
+
+        assertEquals(0, count("select count(*) from bashing_check_user_usages where user_id = ?", authorId))
+    }
+
+    @Test
     fun `운영자가 내리면 숨기고 쓴 사람에게 알리며, 다시 두면 되살린다`() {
         val authorId = users.newAuthorId()
         users.createPost(authorId, postBody(reason = "드라마 애매어에 빠졌어요"))
@@ -222,8 +231,9 @@ class ContentCheckTest(
     fun `동시에 보내도 한 사람의 하루 한도를 넘지 않는다`() {
         val userId = users.newUserId()
         val executor = Executors.newFixedThreadPool(8)
+        val input = BashingInput(subject = "뜨개질", reason = "따뜻해요")
         val tasks = List(30) {
-            Callable { runCatching { contentChecker.check(userId, CheckTarget.POST, listOf("가".repeat(500))) } }
+            Callable { runCatching { contentChecker.check(userId, CheckTarget.POST, listOf("가".repeat(500)), input) } }
         }
 
         val results = executor.invokeAll(tasks).map { it.get() }
@@ -244,11 +254,20 @@ class ContentCheckTest(
             "insert into content_check_user_usages values (?, (now() at time zone 'Asia/Seoul')::date - 1, 3)",
             userId
         )
+        jdbcTemplate.update(
+            """
+            insert into bashing_check_user_usages
+            values (?, (now() at time zone 'Asia/Seoul')::date - 1, 3), (?, (now() at time zone 'Asia/Seoul')::date, 2)
+            """,
+            userId,
+            userId
+        )
 
         contentCheckCleanup.deleteExpired()
 
         assertEquals(1, count("select count(*) from blocked_contents where user_id = ?", userId))
         assertEquals(0, usedUnits(userId))
+        assertEquals(2, count("select sum(checks) from bashing_check_user_usages where user_id = ?", userId))
     }
 
     @Test
