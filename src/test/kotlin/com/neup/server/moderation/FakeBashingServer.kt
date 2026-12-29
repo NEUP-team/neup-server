@@ -19,6 +19,9 @@ class FakeBashingServer : AutoCloseable {
     @Volatile
     var respondGoogle: (HttpExchange) -> Unit = {}
 
+    @Volatile
+    var respondToken: (HttpExchange) -> Unit = { it.reply(200, """{"access_token":"test-token","expires_in":3599}""") }
+
     private val executor = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
     private val address = "http://127.0.0.1:${server.address.port}"
@@ -29,7 +32,7 @@ class FakeBashingServer : AutoCloseable {
     init {
         server.createContext("/token") { exchange ->
             tokenRequests.incrementAndGet()
-            exchange.reply(200, """{"access_token":"test-token","expires_in":3599}""")
+            respondToken(exchange)
         }
         server.createContext("/google") { exchange ->
             exchange.requestBody.readAllBytes()
