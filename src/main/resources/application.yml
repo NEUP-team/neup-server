@@ -69,6 +69,8 @@ neup:
     # 올리면 모든 사람에게 약관 동의를 다시 받습니다. 화면이 보여 주는 약관의 판과 함께 바꿉니다.
     terms-version: 1
     max-changes-per-minute: 10
+    # 켜면 약관에 동의하지 않은 사람의 로그인 기능을 막습니다. 화면에 동의 칸이 없을 때 켜면 기존 회원이 모두 막힙니다.
+    enforced: ${CONSENT_ENFORCED:false}
   purge:
     enabled: ${PURGE_ENABLED:false}
     withdrawn-user-retention: 7d

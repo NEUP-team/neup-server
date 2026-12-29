@@ -26,6 +26,16 @@ class ConsentService(
         return createResponse(userId)
     }
 
+    // 거절하지 않으면 null입니다. 약관 판을 올리면 새 판에 동의할 때까지 다시 거절합니다.
+    // 요청마다 부르므로, 꺼져 있을 때 DB 연결을 잡지 않게 @Transactional을 붙이지 않습니다.
+    fun findRejection(userId: Long): ErrorCode? {
+        if (!properties.enforced) return null
+        if (termsAgreementRepository.findAgreedAt(userId, properties.termsVersion) != null) return null
+        // 탈퇴했거나 지워진 계정에 동의하라고 하지 않고, 로그인부터 다시 하게 합니다.
+        val isActive = userRepository.existsByIdAndWithdrawnAtIsNull(userId)
+        return if (isActive) ErrorCode.CONSENT_REQUIRED else ErrorCode.UNAUTHORIZED
+    }
+
     @Transactional
     fun agree(userId: Long, request: ConsentRequest): ConsentResponse {
         checkRateLimit(userId)

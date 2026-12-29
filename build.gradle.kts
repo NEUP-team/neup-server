@@ -120,7 +120,7 @@ val selectedMutationTargets = (changedMutationTargets + changedTestTargets).ifEm
 
 // 서버 전체의 테스트를 쓰면 너무 오래 걸려, 검사할 코드와 같은 패키지의 테스트와 그 코드를 확인하는 다른 패키지의 테스트만 씁니다.
 val relatedMutationTests = mapOf(
-    "com.neup.server.auth" to listOf("com.neup.server.sanction.*"),
+    "com.neup.server.auth" to listOf("com.neup.server.consent.*", "com.neup.server.sanction.*"),
     "com.neup.server.comment" to listOf(
         "com.neup.server.moderation.AiCheckTest",
         "com.neup.server.moderation.ContentCheckTest",
