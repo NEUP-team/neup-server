@@ -37,6 +37,30 @@ interface ContentCheckRepository : Repository<User, Long> {
     @Modifying
     @Query(
         value = """
+        insert into bashing_check_user_usages as usage (user_id, used_on, checks)
+        select :userId, :usedOn, 1 where :maxChecks > 0
+        on conflict (user_id, used_on) do update set checks = usage.checks + 1
+        where usage.checks < :maxChecks
+        """,
+        nativeQuery = true
+    )
+    fun addUserBashingCheck(userId: Long, usedOn: LocalDate, maxChecks: Int): Int
+
+    @Modifying
+    @Query(
+        value = """
+        insert into bashing_check_usages as usage (used_on, checks)
+        select :usedOn, 1 where :maxChecks > 0
+        on conflict (used_on) do update set checks = usage.checks + 1
+        where usage.checks < :maxChecks
+        """,
+        nativeQuery = true
+    )
+    fun addBashingCheck(usedOn: LocalDate, maxChecks: Int): Int
+
+    @Modifying
+    @Query(
+        value = """
         insert into blocked_contents (user_id, target_type, reasons, content, created_at)
         values (:userId, :targetType, :reasons, :content, :createdAt)
         """,
@@ -80,4 +104,8 @@ interface ContentCheckRepository : Repository<User, Long> {
     @Modifying
     @Query(value = "delete from content_check_user_usages where used_on < :usedBefore", nativeQuery = true)
     fun deleteUserUsagesBefore(usedBefore: LocalDate): Int
+
+    @Modifying
+    @Query(value = "delete from bashing_check_user_usages where used_on < :usedBefore", nativeQuery = true)
+    fun deleteUserBashingChecksBefore(usedBefore: LocalDate): Int
 }

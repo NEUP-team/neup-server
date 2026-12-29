@@ -22,6 +22,14 @@ class ContentCheckStore(
     fun tryUseGoogleUnits(units: Int): Boolean =
         contentCheckRepository.addGoogleUnits(today(), units, properties.google.maxUnitsPerDay) > 0
 
+    // 한 사람이 서버 전체의 한도를 다 써 버리지 못하게 사람별 한도를 먼저 봅니다.
+    @Transactional(timeout = TIMEOUT_SECONDS)
+    fun tryUseBashingCheck(userId: Long): Boolean {
+        val limits = properties.bashing
+        return contentCheckRepository.addUserBashingCheck(userId, today(), limits.maxChecksPerUserPerDay) > 0 &&
+            contentCheckRepository.addBashingCheck(today(), limits.maxChecksPerDay) > 0
+    }
+
     @Transactional(timeout = TIMEOUT_SECONDS)
     fun saveBlocked(userId: Long, target: CheckTarget, reasons: List<String>, content: String) {
         contentCheckRepository.insertBlocked(userId, target.name, toColumn(reasons), content, clock.instant())
@@ -45,6 +53,7 @@ class ContentCheckStore(
     fun deleteExpired() {
         contentCheckRepository.deleteBlockedBefore(clock.instant().minus(properties.blockedContentRetention))
         contentCheckRepository.deleteUserUsagesBefore(today())
+        contentCheckRepository.deleteUserBashingChecksBefore(today())
     }
 
     private fun toColumn(reasons: List<String>): String = reasons.joinToString(", ").take(MAX_REASONS_LENGTH)
