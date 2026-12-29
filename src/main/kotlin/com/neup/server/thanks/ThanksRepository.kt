@@ -1,5 +1,6 @@
 package com.neup.server.thanks
 
+import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -24,6 +25,19 @@ interface ThanksRepository : JpaRepository<Thanks, ThanksId> {
 
     @Query("select t.id.postId from Thanks t where t.id.userId = :userId and t.id.postId in :postIds")
     fun findPostIdsByUserIdAndPostIdIn(userId: Long, postIds: Collection<Long>): List<Long>
+
+    @Query(
+        """
+        select t from Thanks t
+        join Post p on p.id = t.id.postId
+        where t.id.userId = :userId
+          and p.deletedAt is null and p.hiddenAt is null and p.author.withdrawnAt is null
+          and t.createdAt <= :cursorCreatedAt
+          and (t.createdAt < :cursorCreatedAt or t.id.postId < :cursorPostId)
+        order by t.createdAt desc, t.id.postId desc
+        """
+    )
+    fun findPageByUserId(userId: Long, cursorCreatedAt: Instant, cursorPostId: Long, limit: Limit): List<Thanks>
 
     @Modifying
     @Query("delete from Thanks t where t.id.postId = :postId and t.id.userId = :userId")

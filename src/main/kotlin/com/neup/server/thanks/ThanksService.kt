@@ -3,11 +3,14 @@ package com.neup.server.thanks
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
+import com.neup.server.post.PostListResponse
 import com.neup.server.post.PostRepository
+import com.neup.server.post.PostResponseAssembler
 import com.neup.server.reaction.ReactionService
 import com.neup.server.user.User
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.data.domain.Limit
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -19,6 +22,7 @@ class ThanksService(
     private val postRepository: PostRepository,
     private val userRepository: UserRepository,
     private val reactionService: ReactionService,
+    private val postResponseAssembler: PostResponseAssembler,
     private val rateLimiter: RateLimiter,
     private val properties: ThanksProperties,
     private val clock: Clock
@@ -50,6 +54,27 @@ class ThanksService(
         }
         return currentState(postId, false)
     }
+
+    @Transactional(readOnly = true)
+    fun getMyPage(userId: Long, cursor: String?, size: Int): PostListResponse {
+        val thanksCursor = ThanksCursor.parse(cursor)
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
+        val fetchSize = size + 1
+        val thanks = thanksRepository.findPageByUserId(
+            userId = userId,
+            cursorCreatedAt = thanksCursor.createdAt,
+            cursorPostId = thanksCursor.postId,
+            limit = Limit.of(fetchSize)
+        )
+        val pageThanks = thanks.take(size)
+        val postsById = postRepository.findActiveByIds(pageThanks.map { it.id.postId }).associateBy { it.id }
+        val posts = pageThanks.mapNotNull { postsById[it.id.postId] }
+        val nextCursor = if (thanks.size > size) cursorOf(pageThanks.last()) else null
+        return PostListResponse(postResponseAssembler.assemble(posts, userId), nextCursor)
+    }
+
+    private fun cursorOf(thanks: Thanks): String = ThanksCursor(thanks.createdAt, thanks.id.postId).toValue()
 
     // 보내기·취소를 번갈아 눌러 받은 사람에게 알림이 쏟아지지 않게 사용자 단위로 더 엄격히 막습니다.
     private fun checkRateLimit(userId: Long) {
