@@ -313,8 +313,8 @@ class PurgeTest(
     private fun hide(targetType: String, postId: Long, commentId: Long?, status: String = "HIDDEN") {
         jdbcTemplate.update(
             """
-            insert into hidden_contents (target_type, post_id, comment_id, status)
-            values (?, ?, cast(? as bigint), ?)
+            insert into hidden_contents (target_type, post_id, comment_id, status, violated_rule)
+            values (?, ?, cast(? as bigint), ?, 'SPAM')
             """,
             targetType,
             postId,
@@ -324,7 +324,7 @@ class PurgeTest(
     }
 
     private fun decide(postId: Long, status: String) {
-        jdbcTemplate.update("update hidden_contents set status = ? where post_id = ?", status, postId)
+        jdbcTemplate.update("update hidden_contents set status = ?, violated_rule = 'SPAM' where post_id = ?", status, postId)
     }
 
     private fun reportPost(postId: Long, reporterId: Long) = report("/api/v1/posts/$postId/reports", reporterId)

@@ -1,7 +1,6 @@
 package com.neup.server.auth
 
-import com.neup.server.common.ApiException
-import com.neup.server.common.ErrorCode
+import com.neup.server.sanction.AccountSuspendedException
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserService
 import jakarta.servlet.http.HttpServletRequest
@@ -28,9 +27,10 @@ class OAuth2LoginSuccessHandler(
         val provider = AuthProvider.fromRegistrationId(token.authorizedClientRegistrationId)
         val user = try {
             userService.findOrCreate(provider, token.name)
-        } catch (e: ApiException) {
-            if (e.errorCode != ErrorCode.ACCOUNT_SUSPENDED) throw e
-            response.sendRedirect("${properties.frontUrl}$CALLBACK_PATH?error=${e.errorCode}")
+        } catch (e: AccountSuspendedException) {
+            // 이용이 정지되면 토큰이 없어 API로 물을 수 없으므로, 어긴 규칙을 주소에 담아 알립니다.
+            val ruleQuery = e.violatedRule?.let { "&violatedRule=$it" }.orEmpty()
+            response.sendRedirect("${properties.frontUrl}$CALLBACK_PATH?error=${e.errorCode}$ruleQuery")
             return
         }
         refreshTokenCookie.add(response, authService.issueRefreshToken(user.id))
