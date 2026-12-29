@@ -9,20 +9,15 @@ import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import org.springframework.web.client.body
-import java.time.Clock
-import java.time.Instant
 import java.util.Locale
 
 @Component
 class GoogleTextChecker(
     private val properties: ContentCheckProperties,
-    private val clock: Clock
+    private val accessTokenProvider: GoogleAccessTokenProvider
 ) {
 
     private val restClient = RestClient.builder().requestFactory(requestFactory()).build()
-
-    @Volatile
-    private var accessToken: AccessToken? = null
 
     // 검사하지 못하면 null을 돌려줍니다. 기다리는 시간과 쓰는 양이 늘지 않게 다시 시도하지 않습니다.
     fun check(content: String): CheckOutcome? =
@@ -33,7 +28,7 @@ class GoogleTextChecker(
         } catch (e: HttpClientErrorException) {
             // 권한이나 설정이 틀리면 저절로 풀리지 않으므로 오류로 알립니다. 응답 본문과 글 내용은 남기지 않습니다.
             log.error("Google 텍스트 검사가 거절됨. status={}", e.statusCode.value())
-            if (e.statusCode == UNAUTHORIZED) accessToken = null
+            if (e.statusCode == UNAUTHORIZED) accessTokenProvider.clear()
             null
         } catch (e: RestClientException) {
             log.warn("Google 텍스트 검사 실패. cause={}", (e.cause ?: e).javaClass.name)
@@ -41,7 +36,7 @@ class GoogleTextChecker(
         }
 
     private fun requestScores(content: String): Map<String, Double>? {
-        val token = findAccessToken() ?: return null
+        val token = accessTokenProvider.find() ?: return null
         val request = ModerateRequest(Document(content = content))
         val response = restClient.post()
             .uri(properties.google.url)
@@ -51,20 +46,6 @@ class GoogleTextChecker(
             .retrieve()
             .body<ModerateResponse>()
         return response?.moderationCategories?.ifEmpty { null }?.associate { it.name to it.confidence }
-    }
-
-    // Cloud Run이 서비스 계정의 짧은 토큰을 내어 주므로 키를 만들거나 보관하지 않습니다.
-    private fun findAccessToken(): String? {
-        val now = clock.instant()
-        accessToken?.let { if (now.isBefore(it.refreshAt)) return it.value }
-        val response = restClient.get()
-            .uri(properties.google.tokenUrl)
-            .header("Metadata-Flavor", "Google")
-            .retrieve()
-            .body<TokenResponse>() ?: return null
-        val refreshAt = now.plusSeconds(response.expiresInSeconds - TOKEN_MARGIN_SECONDS)
-        accessToken = AccessToken(response.value, refreshAt)
-        return response.value
     }
 
     private fun toOutcome(scores: Map<String, Double>): CheckOutcome {
@@ -88,12 +69,9 @@ class GoogleTextChecker(
         return factory
     }
 
-    private data class AccessToken(val value: String, val refreshAt: Instant)
-
     companion object {
         private val log = LoggerFactory.getLogger(GoogleTextChecker::class.java)
         private val UNAUTHORIZED = HttpStatusCode.valueOf(401)
-        private const val TOKEN_MARGIN_SECONDS = 60L
 
         // 지어낸 한국어 예문 400개로 시험해 정한 값입니다. 마약 점수는 "양초" 같은 말에도 높아 막는 데 쓰지 않습니다.
         private val BLOCK_SCORES = mapOf("Sexual" to 0.8, "Toxic" to 0.8, "Insult" to 0.7, "Profanity" to 0.7)
