@@ -61,6 +61,30 @@ interface ContentCheckRepository : Repository<User, Long> {
     @Modifying
     @Query(
         value = """
+        insert into link_check_user_usages as usage (user_id, used_on, links)
+        select :userId, :usedOn, :links where :links <= :maxLinks
+        on conflict (user_id, used_on) do update set links = usage.links + excluded.links
+        where usage.links + excluded.links <= :maxLinks
+        """,
+        nativeQuery = true
+    )
+    fun addUserLinks(userId: Long, usedOn: LocalDate, links: Int, maxLinks: Int): Int
+
+    @Modifying
+    @Query(
+        value = """
+        insert into link_check_usages as usage (used_on, links)
+        select :usedOn, :links where :links <= :maxLinks
+        on conflict (used_on) do update set links = usage.links + excluded.links
+        where usage.links + excluded.links <= :maxLinks
+        """,
+        nativeQuery = true
+    )
+    fun addLinks(usedOn: LocalDate, links: Int, maxLinks: Int): Int
+
+    @Modifying
+    @Query(
+        value = """
         insert into blocked_contents (user_id, target_type, reasons, content, created_at)
         values (:userId, :targetType, :reasons, :content, :createdAt)
         """,
@@ -69,10 +93,11 @@ interface ContentCheckRepository : Repository<User, Long> {
     fun insertBlocked(userId: Long, targetType: String, reasons: String, content: String, createdAt: Instant): Int
 
     // 확인한 글을 고쳐 다시 걸리면 새 내용으로 다시 확인하게 합니다.
+    // 아직 확인하지 않았으면 앞 이유도 남겨, 다른 이유로 한 번 더 걸리게 고쳐 앞 이유를 지우지 못하게 합니다.
     @Modifying
     @Query(
         value = """
-        insert into flagged_contents (
+        insert into flagged_contents as flagged (
             target_type, post_id, comment_id, is_fully_checked, reasons, content_snapshot, created_at
         )
         values (
@@ -80,8 +105,19 @@ interface ContentCheckRepository : Repository<User, Long> {
         )
         on conflict (post_id, comment_id) do update
         set status = 'WAITING',
-            is_fully_checked = excluded.is_fully_checked,
-            reasons = excluded.reasons,
+            is_fully_checked = excluded.is_fully_checked and (flagged.status <> 'WAITING' or flagged.is_fully_checked),
+            reasons = case
+                when flagged.status <> 'WAITING' then excluded.reasons
+                else (
+                    select left(string_agg(merged.reason, ', ' order by merged.position), 500)
+                    from (
+                        select item.reason, min(item.position) as position
+                        from unnest(string_to_array(excluded.reasons || ', ' || flagged.reasons, ', '))
+                            with ordinality as item(reason, position)
+                        group by item.reason
+                    ) as merged
+                )
+            end,
             content_snapshot = excluded.content_snapshot,
             created_at = excluded.created_at
         """,
@@ -108,4 +144,8 @@ interface ContentCheckRepository : Repository<User, Long> {
     @Modifying
     @Query(value = "delete from bashing_check_user_usages where used_on < :usedBefore", nativeQuery = true)
     fun deleteUserAiChecksBefore(usedBefore: LocalDate): Int
+
+    @Modifying
+    @Query(value = "delete from link_check_user_usages where used_on < :usedBefore", nativeQuery = true)
+    fun deleteUserLinksBefore(usedBefore: LocalDate): Int
 }

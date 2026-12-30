@@ -48,4 +48,5 @@ jobs:
           PURGE_ENABLED: true
           GOOGLE_CHECK_ENABLED: true
           GOOGLE_CHECK_MAX_UNITS_PER_DAY: 50
+          LINK_CHECK_MAX_PER_DAY: 50
           SENTRY_ENVIRONMENT: development

@@ -155,12 +155,16 @@ class ContentCheckTest(
     }
 
     @Test
-    fun `AI 검사는 켜지 않으면 보내지도 세지도 않는다`() {
+    fun `AI와 링크 검사는 켜지 않으면 보내지도 세지도 않는다`() {
         val authorId = users.newAuthorId()
 
         users.createPost(authorId).andExpect { status { isCreated() } }
 
+        editLinks(authorId)
+
         assertEquals(0, count("select count(*) from bashing_check_user_usages where user_id = ?", authorId))
+        assertEquals(0, count("select count(*) from link_check_user_usages where user_id = ?", authorId))
+        assertEquals(0, count("select count(*) from flagged_contents f join posts p on p.id = f.post_id where p.author_id = ?", authorId))
     }
 
     @Test
@@ -270,8 +274,18 @@ class ContentCheckTest(
             userId
         )
 
+        jdbcTemplate.update(
+            """
+            insert into link_check_user_usages
+            values (?, (now() at time zone 'Asia/Seoul')::date - 1, 3), (?, (now() at time zone 'Asia/Seoul')::date, 2)
+            """,
+            userId,
+            userId
+        )
+
         contentCheckCleanup.deleteExpired()
 
+        assertEquals(2, count("select sum(links) from link_check_user_usages where user_id = ?", userId))
         assertEquals(1, count("select count(*) from blocked_contents where user_id = ?", userId))
         assertEquals(0, usedUnits(userId))
         assertEquals(2, count("select sum(checks) from bashing_check_user_usages where user_id = ?", userId))
@@ -316,6 +330,13 @@ class ContentCheckTest(
             contentType = MediaType.APPLICATION_JSON
             content = body
         }
+
+    private fun editLinks(authorId: Long) {
+        val body = postBody(guides = "[${guide(url = "https://example.com/a")}]")
+        val otherLinkBody = postBody(guides = "[${guide(url = "https://example.com/b")}]")
+        editPost(latestPostId(authorId), authorId, body).andExpect { status { isOk() } }
+        editPost(latestPostId(authorId), authorId, otherLinkBody).andExpect { status { isOk() } }
+    }
 
     private fun changeNickname(userId: Long, nickname: String): ResultActionsDsl =
         mockMvc.patch("/api/v1/users/me") {
