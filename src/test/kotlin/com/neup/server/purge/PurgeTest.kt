@@ -9,9 +9,11 @@ import com.neup.server.post.PostTestUsers
 import com.neup.server.reaction.ReactionTestActions
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.LoginUser
+import com.neup.server.user.SocialAccount
 import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
 import com.neup.server.user.WithdrawalService
+import com.neup.server.user.findOrCreate
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -33,6 +35,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @SpringBootTest(properties = ["neup.purge.enabled=true"])
@@ -186,7 +189,7 @@ class PurgeTest(
     }
 
     @Test
-    fun `7일이 지난 뒤 로그인하면 되돌리지 않고 새 계정으로 시작한다`() {
+    fun `7일이 지난 뒤 로그인하면 되돌리지 않고 지운 뒤 새로 가입하게 한다`() {
         val providerUserId = UUID.randomUUID().toString()
         val leaverId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
         val nickname = "n" + UUID.randomUUID().toString().replace("-", "").take(10)
@@ -194,10 +197,10 @@ class PurgeTest(
         val postId = actions.createPostId(leaverId)
         withdraw(leaverId, "7 days 1 minute")
 
-        val (newId, isRestored) = userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+        assertNull(userService.findForLogin(SocialAccount(AuthProvider.KAKAO, providerUserId)))
 
+        val newId = userService.findOrCreate(AuthProvider.KAKAO, providerUserId).id
         assertNotEquals(leaverId, newId)
-        assertFalse(isRestored)
         assertFalse(userRepository.existsById(leaverId))
         assertEquals(0, count("posts where id = $postId"))
         assertFalse(userService.getMe(newId).isNicknameConfirmed)

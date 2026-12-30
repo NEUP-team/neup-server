@@ -5,6 +5,7 @@ import com.neup.server.auth.RefreshTokenRepository
 import com.neup.server.auth.TokenHasher
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserService
+import com.neup.server.user.findOrCreate
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.builder.SpringApplicationBuilder

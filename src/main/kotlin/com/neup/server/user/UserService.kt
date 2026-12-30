@@ -32,19 +32,37 @@ class UserService(
     private val clock: Clock
 ) {
 
+    // 가입하지 않은 사람이면 null입니다. 약관에 동의하기 전에는 회원을 만들지 않습니다.
     @Transactional(timeout = LOGIN_TIMEOUT_SECONDS)
-    fun findOrCreate(provider: AuthProvider, providerUserId: String): LoginUser {
-        val existing = userRepository.findByProviderAndProviderUserId(provider, providerUserId)
-            ?: return create(provider, providerUserId)
+    fun findForLogin(account: SocialAccount): LoginUser? {
+        val existing = userRepository.findByProviderAndProviderUserId(account.provider, account.providerUserId)
+            ?: return null
         // 탈퇴한 계정도 되돌리기 전에 확인해, 탈퇴했다가 다시 로그인해 이용 정지를 피하지 못하게 합니다.
         sanctionService.checkNotBanned(existing.id)
         if (existing.withdrawnAt == null) return LoginUser(existing.id, isRestored = false)
-        // 정리 작업이 아직 돌지 않았어도 기한이 지난 계정은 되돌리지 않고, 지운 뒤 새 계정으로 시작하게 합니다.
-        if (purgeService.purgeUserIfExpired(existing.id)) return create(provider, providerUserId)
+        // 정리 작업이 아직 돌지 않았어도 기한이 지난 계정은 되돌리지 않고, 지운 뒤 처음 온 사람처럼 가입하게 합니다.
+        if (purgeService.purgeUserIfExpired(existing.id)) return null
         withdrawalService.restore(existing.id)
-        // 되돌리려고 기다리는 동안 정리 작업이 먼저 지웠으면 새 계정을 만듭니다.
-        if (!userRepository.existsByIdAndWithdrawnAtIsNull(existing.id)) return create(provider, providerUserId)
+        // 되돌리려고 기다리는 동안 정리 작업이 먼저 지웠으면 다시 가입하게 합니다.
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(existing.id)) return null
         return LoginUser(existing.id, isRestored = true)
+    }
+
+    // 이미 가입한 계정이면 null입니다. 동시에 가입해도 한 번만 만들어지고 나머지는 null을 받습니다.
+    @Transactional(timeout = LOGIN_TIMEOUT_SECONDS)
+    fun create(account: SocialAccount): Long? {
+        repeat(MAX_NICKNAME_ATTEMPTS) {
+            val insertedCount = userRepository.insertWithTemporaryNickname(
+                provider = account.provider.name,
+                providerUserId = account.providerUserId,
+                nickname = randomNicknameGenerator.generate(),
+                createdAt = clock.instant()
+            )
+            val user = userRepository.findByProviderAndProviderUserId(account.provider, account.providerUserId)
+            // 저장하지 못했는데 그 계정이 없으면 닉네임만 겹친 것이라 다시 만듭니다.
+            if (user != null) return if (insertedCount > 0) user.id else null
+        }
+        throw IllegalStateException("겹치지 않는 임의 닉네임을 만들지 못했습니다.")
     }
 
     @Transactional(readOnly = true)
@@ -102,21 +120,6 @@ class UserService(
 
     private fun findNicknameChangeableAt(user: User): Instant? =
         user.nicknameChangedAt?.plus(nicknameProperties.changeInterval)?.takeIf { it.isAfter(clock.instant()) }
-
-    private fun create(provider: AuthProvider, providerUserId: String): LoginUser {
-        repeat(MAX_NICKNAME_ATTEMPTS) {
-            userRepository.insertWithTemporaryNickname(
-                provider = provider.name,
-                providerUserId = providerUserId,
-                nickname = randomNicknameGenerator.generate(),
-                createdAt = clock.instant()
-            )
-            // 저장하지 못했어도 같은 계정이 동시에 가입했으면 그 사용자를 찾고, 닉네임만 겹쳤으면 다시 만듭니다.
-            val user = userRepository.findByProviderAndProviderUserId(provider, providerUserId)
-            if (user != null) return LoginUser(user.id, isRestored = false)
-        }
-        throw IllegalStateException("겹치지 않는 임의 닉네임을 만들지 못했습니다.")
-    }
 
     private fun findTopHooks(userId: Long): List<PostHook> =
         postRepository.findHookCountsByAuthorId(userId)

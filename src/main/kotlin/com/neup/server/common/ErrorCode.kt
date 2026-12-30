@@ -11,6 +11,7 @@ enum class ErrorCode(
     CONTENT_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "올릴 수 없는 내용이 있습니다."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "다시 로그인해 주세요."),
+    SIGNUP_EXPIRED(HttpStatus.UNAUTHORIZED, "가입할 수 있는 시간이 지났습니다. 다시 로그인해 주세요."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     NICKNAME_REQUIRED(HttpStatus.FORBIDDEN, "닉네임을 먼저 정해 주세요."),
     NICKNAME_CHANGE_LIMITED(HttpStatus.FORBIDDEN, "닉네임을 바꾼 지 얼마 되지 않아 아직 바꿀 수 없습니다."),

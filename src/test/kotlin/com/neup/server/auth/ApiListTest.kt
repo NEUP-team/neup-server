@@ -66,6 +66,8 @@ class ApiListTest(
         val PUBLIC_APIS = setOf(
             "POST /api/v1/auth/refresh",
             "POST /api/v1/auth/logout",
+            "GET /api/v1/auth/signup",
+            "POST /api/v1/auth/signup",
             "GET /api/v1/posts",
             "GET /api/v1/posts/{postId}",
             "GET /api/v1/posts/{postId}/related-posts",
