@@ -14,11 +14,13 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import org.springframework.web.util.UriComponentsBuilder
 import java.net.URLDecoder
 import java.time.Duration
@@ -49,12 +51,21 @@ class IdTokenVerificationTest(
 
     @ParameterizedTest
     @EnumSource(AuthProvider::class)
-    fun `제공자가 서명한 ID 토큰이면 그 사람으로 로그인한다`(provider: AuthProvider) {
-        val response = login(provider) { fakeProvider.sign(it.build()) }
+    fun `제공자가 서명한 ID 토큰이면 그 사람으로 가입하고 로그인한다`(provider: AuthProvider) {
+        val firstLogin = login(provider) { fakeProvider.sign(it.build()) }
+        assertEquals(SIGNUP_URL, firstLogin.redirectedUrl)
+        assertNull(userRepository.findByProviderAndProviderUserId(provider, providerUserId))
 
-        assertEquals(CALLBACK_URL, response.redirectedUrl)
-        assertTrue(response.getHeaders(HttpHeaders.SET_COOKIE).any { it.startsWith("refresh_token=") })
+        mockMvc.post("/api/v1/auth/signup") {
+            cookie(Cookie(SignupTicketCookie.NAME, cookieValue(firstLogin, SignupTicketCookie.NAME)))
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"termsVersion":1,"isOver14":true,"isTermsAgreed":true,"isAnalyticsAgreed":false}"""
+        }.andExpect { status { isCreated() } }
         assertNotNull(userRepository.findByProviderAndProviderUserId(provider, providerUserId))
+
+        val nextLogin = login(provider) { fakeProvider.sign(it.build()) }
+        assertEquals(CALLBACK_URL, nextLogin.redirectedUrl)
+        assertTrue(cookieValue(nextLogin, RefreshTokenCookie.NAME).isNotEmpty())
     }
 
     @ParameterizedTest
@@ -123,7 +134,7 @@ class IdTokenVerificationTest(
 
         val response = login(provider) { fakeProvider.sign(it.build()) }
 
-        assertEquals(CALLBACK_URL, response.redirectedUrl)
+        assertEquals(SIGNUP_URL, response.redirectedUrl)
         assertTrue(Duration.between(startedAt, Instant.now()) < fakeProvider.userInfoDelay)
     }
 
@@ -131,9 +142,15 @@ class IdTokenVerificationTest(
         val response = login(provider, issue)
 
         assertEquals("$CALLBACK_URL?error=LOGIN_FAILED", response.redirectedUrl)
-        assertTrue(response.getHeaders(HttpHeaders.SET_COOKIE).none { it.startsWith("refresh_token=") })
+        assertTrue(response.getHeaders(HttpHeaders.SET_COOKIE).none {
+            it.startsWith("refresh_token=") || it.startsWith("signup_ticket=")
+        })
         assertNull(userRepository.findByProviderAndProviderUserId(provider, providerUserId))
     }
+
+    private fun cookieValue(response: MockHttpServletResponse, name: String): String =
+        response.getHeaders(HttpHeaders.SET_COOKIE).single { it.startsWith("$name=") }
+            .substringAfter("=").substringBefore(";")
 
     private fun login(provider: AuthProvider, issue: (JWTClaimsSet.Builder) -> String): MockHttpServletResponse {
         val registrationId = provider.name.lowercase()
@@ -163,6 +180,7 @@ class IdTokenVerificationTest(
 
     companion object {
         private const val CALLBACK_URL = "http://localhost:8080/login/callback"
+        private const val SIGNUP_URL = "$CALLBACK_URL?signupRequired=true"
         private val READ_TIMEOUT: Duration = Duration.ofMillis(500)
         private val ISSUERS = mapOf(
             AuthProvider.GOOGLE to "https://accounts.google.com",

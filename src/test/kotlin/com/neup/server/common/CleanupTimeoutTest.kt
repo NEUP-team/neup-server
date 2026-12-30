@@ -6,6 +6,7 @@ import com.neup.server.auth.TokenHasher
 import com.neup.server.common.ratelimit.RequestBlockCleanup
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserService
+import com.neup.server.user.findOrCreate
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired

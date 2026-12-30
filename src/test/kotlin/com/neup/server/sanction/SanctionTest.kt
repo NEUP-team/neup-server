@@ -19,6 +19,7 @@ import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
 import com.neup.server.user.WithdrawalService
+import com.neup.server.user.findOrCreate
 import jakarta.servlet.http.Cookie
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired

@@ -11,6 +11,7 @@ import com.neup.server.post.PostRepository
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
+import com.neup.server.user.findOrCreate
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired

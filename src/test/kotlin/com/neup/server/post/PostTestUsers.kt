@@ -5,6 +5,7 @@ import com.neup.server.user.AuthProvider
 import com.neup.server.user.User
 import com.neup.server.user.UserRepository
 import com.neup.server.user.UserService
+import com.neup.server.user.findOrCreate
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockHttpServletRequestDsl

@@ -3,7 +3,9 @@ package com.neup.server.auth
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserRepository
+import com.neup.server.user.UserService
 import com.neup.server.user.WithdrawalService
+import com.neup.server.user.findOrCreate
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
@@ -23,7 +25,9 @@ import org.springframework.test.web.servlet.get
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @SpringBootTest
@@ -32,6 +36,7 @@ import kotlin.test.assertTrue
 class OAuth2LoginTest(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val successHandler: OAuth2LoginSuccessHandler,
+    @Autowired private val userService: UserService,
     @Autowired private val userRepository: UserRepository,
     @Autowired private val refreshTokenRepository: RefreshTokenRepository,
     @Autowired private val withdrawalService: WithdrawalService
@@ -67,29 +72,49 @@ class OAuth2LoginTest(
     }
 
     @Test
-    fun `로그인에 성공하면 사용자를 만들고 리프레시 쿠키를 심어 화면으로 보낸다`() {
-        val providerUserId = UUID.randomUUID().toString()
-        val response = MockHttpServletResponse()
+    fun `가입한 사람이 로그인하면 리프레시 쿠키를 심어 화면으로 보내고 남은 가입 대기 쿠키는 비운다`() {
+        val providerUserId = newMember()
 
-        successHandler.onAuthenticationSuccess(MockHttpServletRequest(), response, kakaoLogin(providerUserId))
+        val response = login(providerUserId)
 
         assertEquals(CALLBACK_URL, response.redirectedUrl)
-        val cookie = response.getHeader(HttpHeaders.SET_COOKIE)
-        assertNotNull(cookie)
-        assertTrue(cookie.startsWith("refresh_token="))
+        val cookie = setCookie(response, "refresh_token")
         assertTrue(cookie.contains("Path=/api/v1/auth"))
         assertTrue(cookie.contains("HttpOnly"))
         assertTrue(cookie.contains("Secure"))
         assertTrue(cookie.contains("SameSite=Lax"))
-        assertNotNull(userRepository.findByProviderAndProviderUserId(AuthProvider.KAKAO, providerUserId))
+        assertTrue(setCookie(response, "signup_ticket").contains("Max-Age=0"))
+    }
+
+    @Test
+    fun `가입하지 않은 사람이 로그인하면 아무것도 저장하지 않고 가입 대기 쿠키만 심는다`() {
+        val providerUserId = UUID.randomUUID().toString()
+        val tokenCount = refreshTokenRepository.count()
+
+        repeat(2) {
+            val response = login(providerUserId)
+
+            assertEquals("$CALLBACK_URL?signupRequired=true", response.redirectedUrl)
+            val cookie = setCookie(response, "signup_ticket")
+            assertTrue(cookie.substringAfter("=").substringBefore(";").isNotEmpty())
+            assertTrue(cookie.contains("Path=/api/v1/auth"))
+            assertTrue(cookie.contains("HttpOnly"))
+            assertTrue(cookie.contains("Secure"))
+            assertTrue(cookie.contains("SameSite=Lax"))
+            assertFalse(cookie.contains("Max-Age"))
+            // 전에 로그인한 다른 계정으로 이어지지 않게 비웁니다.
+            assertTrue(setCookie(response, "refresh_token").startsWith("refresh_token=; "))
+        }
+
+        assertNull(userRepository.findByProviderAndProviderUserId(AuthProvider.KAKAO, providerUserId))
+        assertEquals(tokenCount, refreshTokenRepository.count())
     }
 
     @Test
     fun `같은 사람이 다시 로그인하면 사용자를 새로 만들지 않는다`() {
-        val providerUserId = UUID.randomUUID().toString()
+        val providerUserId = newMember()
 
-        successHandler.onAuthenticationSuccess(MockHttpServletRequest(), MockHttpServletResponse(), kakaoLogin(providerUserId))
-        successHandler.onAuthenticationSuccess(MockHttpServletRequest(), MockHttpServletResponse(), kakaoLogin(providerUserId))
+        repeat(2) { login(providerUserId) }
 
         val user = userRepository.findByProviderAndProviderUserId(AuthProvider.KAKAO, providerUserId)
         assertNotNull(user)
@@ -98,37 +123,42 @@ class OAuth2LoginTest(
 
     @Test
     fun `탈퇴한 계정을 되돌린 로그인만 화면 주소에 restored를 붙인다`() {
-        val providerUserId = UUID.randomUUID().toString()
-        assertEquals(CALLBACK_URL, redirectedUrlAfterLogin(providerUserId))
-        assertEquals(CALLBACK_URL, redirectedUrlAfterLogin(providerUserId))
+        val providerUserId = newMember()
+        assertEquals(CALLBACK_URL, login(providerUserId).redirectedUrl)
         val user = userRepository.findByProviderAndProviderUserId(AuthProvider.KAKAO, providerUserId)
         assertNotNull(user)
         withdrawalService.withdraw(user.id)
 
-        assertEquals("$CALLBACK_URL?restored=true", redirectedUrlAfterLogin(providerUserId))
-        assertEquals(CALLBACK_URL, redirectedUrlAfterLogin(providerUserId))
+        assertEquals("$CALLBACK_URL?restored=true", login(providerUserId).redirectedUrl)
+        assertEquals(CALLBACK_URL, login(providerUserId).redirectedUrl)
     }
 
     @Test
     fun `리프레시 토큰은 원문이 아니라 해시로 저장한다`() {
-        val providerUserId = UUID.randomUUID().toString()
-        val response = MockHttpServletResponse()
+        val providerUserId = newMember()
 
-        successHandler.onAuthenticationSuccess(MockHttpServletRequest(), response, kakaoLogin(providerUserId))
+        val rawToken = setCookie(login(providerUserId), "refresh_token").substringAfter("=").substringBefore(";")
 
-        val rawToken = response.getHeader(HttpHeaders.SET_COOKIE)?.substringAfter("refresh_token=")?.substringBefore(";")
-        assertNotNull(rawToken)
         val user = userRepository.findByProviderAndProviderUserId(AuthProvider.KAKAO, providerUserId)
         assertNotNull(user)
         val stored = refreshTokenRepository.findAllByUserIdOrderByCreatedAtDesc(user.id).single()
         assertEquals(TokenHasher.hash(rawToken), stored.tokenHash)
     }
 
-    private fun redirectedUrlAfterLogin(providerUserId: String): String? {
+    private fun newMember(): String {
+        val providerUserId = UUID.randomUUID().toString()
+        userService.findOrCreate(AuthProvider.KAKAO, providerUserId)
+        return providerUserId
+    }
+
+    private fun login(providerUserId: String): MockHttpServletResponse {
         val response = MockHttpServletResponse()
         successHandler.onAuthenticationSuccess(MockHttpServletRequest(), response, kakaoLogin(providerUserId))
-        return response.redirectedUrl
+        return response
     }
+
+    private fun setCookie(response: MockHttpServletResponse, name: String): String =
+        response.getHeaders(HttpHeaders.SET_COOKIE).single { it.startsWith("$name=") }
 
     private fun kakaoLogin(providerUserId: String): OAuth2AuthenticationToken {
         val now = Instant.now()
