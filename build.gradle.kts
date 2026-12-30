@@ -131,6 +131,7 @@ val relatedMutationTests = mapOf(
     "com.neup.server.moderation" to listOf("com.neup.server.sanction.RepeatedBlockTest"),
     "com.neup.server.post" to listOf(
         "com.neup.server.moderation.AiCheckTest",
+        "com.neup.server.moderation.AutoHideTest",
         "com.neup.server.moderation.ContentCheckTest",
         "com.neup.server.sanction.*"
     ),

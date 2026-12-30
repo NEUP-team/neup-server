@@ -8,6 +8,7 @@ import com.neup.server.common.ratelimit.RateLimiter
 import com.neup.server.moderation.CheckTarget
 import com.neup.server.moderation.CheckedContent
 import com.neup.server.moderation.ContentCheckStore
+import com.neup.server.moderation.ContentHider
 import com.neup.server.sanction.SanctionService
 import com.neup.server.thanks.ThanksId
 import com.neup.server.thanks.ThanksRepository
@@ -31,6 +32,7 @@ class PostService(
     private val bookmarkRepository: BookmarkRepository,
     private val postResponseAssembler: PostResponseAssembler,
     private val contentCheckStore: ContentCheckStore,
+    private val contentHider: ContentHider,
     private val sanctionService: SanctionService,
     private val rateLimiter: RateLimiter,
     private val properties: PostProperties,
@@ -61,7 +63,7 @@ class PostService(
         )
         val savedPost = postRepository.save(post)
         saveFlag(savedPost.id, checked)
-        return PostDetailResponse.from(savedPost, userId, false, false)
+        return PostDetailResponse.from(savedPost, userId, false, false, false)
     }
 
     // 고칠 수 있는지 먼저 확인하고, 검사할 글자와 링크가 바뀌었는지 비교할 지금 내용을 돌려줍니다.
@@ -86,7 +88,7 @@ class PostService(
             editedAt = clock.instant()
         )
         saveFlag(post.id, checked)
-        return PostDetailResponse.from(post, userId, false, false)
+        return PostDetailResponse.from(post, userId, false, false, false)
     }
 
     // 덕분에 빠졌어요·댓글·담아 두기·새 소식은 지우지 않고 남겨, 실수나 남용으로 지운 글을 되돌리거나 신고를 확인할 수 있게 합니다.
@@ -171,7 +173,8 @@ class PostService(
         val post = postRepository.findVisibleById(postId, viewerId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
         val isThanked = viewerId != null && thanksRepository.existsById(ThanksId(postId, viewerId))
         val isBookmarked = viewerId != null && bookmarkRepository.existsByPostIdAndUserId(postId, viewerId)
-        return PostDetailResponse.from(post, viewerId, isThanked, isBookmarked)
+        val isUnderReview = post.hiddenAt != null && contentHider.isPostUnderReview(postId)
+        return PostDetailResponse.from(post, viewerId, isThanked, isBookmarked, isUnderReview)
     }
 
     @Transactional(readOnly = true)
