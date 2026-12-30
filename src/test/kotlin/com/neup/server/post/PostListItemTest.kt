@@ -104,7 +104,7 @@ class PostListItemTest(
     }
 
     @Test
-    fun `firstGuide는 사진과 유튜브 영상 중 가장 앞의 자료이고 순서까지 글 상세와 같다`() {
+    fun `firstGuide는 유튜브 영상 중 가장 앞의 자료이고 순서까지 글 상세와 같다`() {
         val authorId = users.newAuthorId()
         val youtube = guide(kind = "VIDEO", title = "유튜브", url = "https://youtu.be/xa0nTVffjYs?t=30")
         val otherVideo = guide(kind = "VIDEO", title = "다른 영상", url = "https://example.com/video.mp4")
@@ -112,9 +112,8 @@ class PostListItemTest(
         val link = guide(kind = "LINK", title = "링크", url = "https://youtu.be/xa0nTVffjYs")
         val guidesToOrder = listOf(
             listOf(youtube, photo, link) to 1,
-            listOf(photo, youtube) to 1,
+            listOf(photo, youtube) to 2,
             listOf(link, youtube, photo) to 2,
-            listOf(otherVideo, photo) to 2,
             listOf(link, otherVideo, youtube) to 3
         )
         val postIds = guidesToOrder.map { (guides, _) -> createPostId(authorId, guides.joinToString(",", "[", "]")) }
@@ -123,32 +122,38 @@ class PostListItemTest(
             val index = guides.second - 1
             JsonPath.read<Map<String, Any>>(getBody("/api/v1/posts/$postId", null), "$.guides[$index]")
         }
-        assertEquals(listOf(3, 2, 2, 1, 1), expected.map { it["order"] })
+        assertEquals(listOf(3, 2, 2, 1), expected.map { it["order"] })
         listOf("/api/v1/posts" to null, "/api/v1/users/me/posts" to authorId).forEach { (path, viewerId) ->
             assertEquals(expected, JsonPath.read(getBody(path, viewerId), "$.items[*].firstGuide"), path)
         }
     }
 
     @Test
-    fun `그림을 보여 줄 자료가 없으면 firstGuide는 null이다`() {
+    fun `사진이나 유튜브가 아닌 영상만 있으면 firstGuide는 null이고 사진은 글 상세에만 나온다`() {
         val authorId = users.newAuthorId()
         val otherVideo = guide(kind = "VIDEO", url = "https://example.com/video.mp4")
+        val photoUrl = "https://example.com/photo.png"
         createPostId(authorId)
         createPostId(authorId, "[${guide()},$otherVideo]")
+        val photoPostId = createPostId(authorId, "[${guide(kind = "PHOTO", url = photoUrl)}]")
 
-        val firstGuides = JsonPath.read<List<Any?>>(getBody("/api/v1/posts", null), "$.items[*].firstGuide")
-        assertEquals(listOf(null, null), firstGuides)
+        listOf("/api/v1/posts" to null, "/api/v1/users/me/posts" to authorId).forEach { (path, viewerId) ->
+            val firstGuides = JsonPath.read<List<Any?>>(getBody(path, viewerId), "$.items[*].firstGuide")
+            assertEquals(listOf(null, null, null), firstGuides, path)
+        }
+        assertEquals(photoUrl, JsonPath.read(getBody("/api/v1/posts/$photoPostId", null), "$.guides[0].url"))
     }
 
     @Test
     fun `입문 자료를 고치면 firstGuide도 바뀐다`() {
         val authorId = users.newAuthorId()
-        val before = guide(kind = "PHOTO", title = "처음")
+        val videoUrl = "https://youtu.be/xa0nTVffjYs"
+        val before = guide(kind = "VIDEO", title = "처음", url = videoUrl)
         val postId = createPostId(authorId, "[$before]")
         mockMvc.put("/api/v1/posts/$postId") {
             users.bearer(this, authorId)
             contentType = MediaType.APPLICATION_JSON
-            content = postBody(guides = "[${guide(kind = "PHOTO", title = "바꾼 것")},$before]")
+            content = postBody(guides = "[${guide(kind = "VIDEO", title = "바꾼 것", url = videoUrl)},$before]")
         }.andExpect { status { isOk() } }
 
         assertEquals("바꾼 것", JsonPath.read(getBody("/api/v1/posts", null), "$.items[0].firstGuide.title"))

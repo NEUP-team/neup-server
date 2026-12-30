@@ -56,8 +56,9 @@ data class PostGuideResponse(
         fun from(order: Int, guide: PostGuide): PostGuideResponse =
             PostGuideResponse(order, guide.kind, guide.title, guide.url)
 
-        fun firstWithPicture(guides: List<PostGuide>): PostGuideResponse? {
-            val index = guides.indexOfFirst { guide -> guide.hasPicture() }
+        // 목록을 보기만 해도 보는 사람의 IP가 다른 사이트에 알려지거나 올린 뒤 바꿔치기한 사진이 뜨지 않게, 사진은 고르지 않습니다.
+        fun firstYoutubeVideo(guides: List<PostGuide>): PostGuideResponse? {
+            val index = guides.indexOfFirst { guide -> guide.isYoutubeVideo() }
             if (index == -1) return null
             val order = index + 1
             return from(order, guides[index])

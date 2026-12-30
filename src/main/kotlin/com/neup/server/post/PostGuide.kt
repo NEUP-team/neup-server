@@ -17,10 +17,5 @@ class PostGuide(
     @Column(nullable = false)
     val url: String
 ) {
-    fun hasPicture(): Boolean =
-        when (kind) {
-            PostGuideKind.PHOTO -> true
-            PostGuideKind.VIDEO -> YoutubeUrl.isVideo(url)
-            PostGuideKind.LINK -> false
-        }
+    fun isYoutubeVideo(): Boolean = kind == PostGuideKind.VIDEO && YoutubeUrl.isVideo(url)
 }
