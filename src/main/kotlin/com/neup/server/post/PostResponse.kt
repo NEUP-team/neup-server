@@ -26,7 +26,7 @@ data class PostResponse(
                 category = post.category,
                 reason = post.reason,
                 hooks = post.hooks.sorted(),
-                firstGuide = PostGuideResponse.firstWithPicture(post.guides),
+                firstGuide = PostGuideResponse.firstYoutubeVideo(post.guides),
                 thanksCount = post.thanksCount,
                 isThanked = isThanked,
                 isBookmarked = isBookmarked,

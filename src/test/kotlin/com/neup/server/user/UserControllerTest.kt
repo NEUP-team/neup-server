@@ -141,6 +141,23 @@ class UserControllerTest(
         }
     }
 
+    @Test
+    fun `운영자를 사칭하는 닉네임은 400으로 거절하고 저장하지 않는다`() {
+        val userId = newUserId()
+        val nickname = userService.getMe(userId).nickname
+
+        listOf("늪운영자", "늪_운영자1", "NeupOfficial", "Adm1n").forEach { impersonating ->
+            patchNickname(userId, impersonating).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("CONTENT_NOT_ALLOWED") }
+            }
+        }
+
+        val me = userService.getMe(userId)
+        assertEquals(nickname, me.nickname)
+        assertEquals(false, me.isNicknameConfirmed)
+    }
+
     private fun patchNickname(userId: Long, nickname: String) =
         mockMvc.patch("/api/v1/users/me") {
             bearer(userId)

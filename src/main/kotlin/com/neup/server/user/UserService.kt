@@ -21,6 +21,7 @@ import java.time.Instant
 class UserService(
     private val userRepository: UserRepository,
     private val blockedNicknameRepository: BlockedNicknameRepository,
+    private val impersonationChecker: ImpersonationChecker,
     private val postRepository: PostRepository,
     private val bookmarkRepository: BookmarkRepository,
     private val thanksRepository: ThanksRepository,
@@ -95,6 +96,7 @@ class UserService(
         val user = userRepository.findActiveByIdForUpdate(userId) ?: throw ApiException(ErrorCode.UNAUTHORIZED)
         if (!user.hasTemporaryNickname && user.nickname == nickname) return createResponse(user)
         if (findNicknameChangeableAt(user) != null) throw ApiException(ErrorCode.NICKNAME_CHANGE_LIMITED)
+        if (impersonationChecker.isImpersonating(nickname)) throw ApiException(ErrorCode.CONTENT_NOT_ALLOWED)
         val isOnlyCaseChanged = nickname.equals(user.nickname, ignoreCase = true)
         // 제재받은 사람이 막 놓은 닉네임을 가져가지 못하게, 쓰는 사람이 있는지 먼저 보고 막은 닉네임인지 나중에 봅니다.
         // 제재받은 닉네임인지 드러나지 않게, 둘 다 똑같이 응답합니다.

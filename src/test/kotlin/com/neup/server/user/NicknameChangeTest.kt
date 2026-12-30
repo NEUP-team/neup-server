@@ -117,6 +117,18 @@ class NicknameChangeTest(
     }
 
     @Test
+    fun `막기 전부터 쓰던 운영자 같은 닉네임은 그대로 저장할 수 있지만 대소문자도 바꿀 수 없다`() {
+        val userId = users.newAuthorId()
+        val nickname = "neupadmin"
+        jdbcTemplate.update("update users set nickname = ? where id = ?", nickname, userId)
+
+        changeNickname(userId, nickname).andExpectChangeableNow()
+        changeNickname(userId, "NeupAdmin").andExpectError(ErrorCode.CONTENT_NOT_ALLOWED)
+        assertEquals(nickname, nicknameOf(userId))
+        getMe(userId).andExpectChangeableNow()
+    }
+
+    @Test
     fun `동시에 여러 닉네임으로 바꿔도 한 번만 바뀐다`() {
         val userId = users.newAuthorId()
         val tasks = List(8) { Callable { runCatching { userService.changeNickname(userId, uniqueNickname()) } } }

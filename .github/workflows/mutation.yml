@@ -21,6 +21,7 @@ on:
       - src/*/kotlin/com/neup/server/reaction/ReactionService*
       - src/*/kotlin/com/neup/server/report/ReportService*
       - src/*/kotlin/com/neup/server/sanction/**
+      - src/*/kotlin/com/neup/server/user/ImpersonationChecker*
       - src/*/kotlin/com/neup/server/user/UserService*
       - src/*/kotlin/com/neup/server/user/WithdrawalService*
       - .github/workflows/mutation.yml
