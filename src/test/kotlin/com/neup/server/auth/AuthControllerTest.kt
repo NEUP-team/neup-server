@@ -3,6 +3,7 @@ package com.neup.server.auth
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserService
+import com.neup.server.user.findOrCreate
 import jakarta.servlet.http.Cookie
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.matchesPattern
@@ -24,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -155,13 +157,15 @@ class AuthControllerTest(
     }
 
     @Test
-    fun `로그아웃하면 리프레시 토큰을 지우고 쿠키를 비운다`() {
+    fun `로그아웃하면 리프레시 토큰을 지우고 가입 대기 쿠키까지 비운다`() {
         val token = authService.issueRefreshToken(newUserId())
 
-        mockMvc.post("/api/v1/auth/logout") { cookie(refreshCookie(token)) }.andExpect {
+        val cookies = mockMvc.post("/api/v1/auth/logout") { cookie(refreshCookie(token)) }.andExpect {
             status { isNoContent() }
-            header { string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")) }
-        }
+        }.andReturn().response.getHeaders(HttpHeaders.SET_COOKIE)
+
+        assertEquals(listOf("refresh_token", "signup_ticket"), cookies.map { it.substringBefore("=") })
+        assertTrue(cookies.all { "Max-Age=0" in it })
         assertNull(findStored(token))
     }
 

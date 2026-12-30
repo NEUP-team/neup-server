@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/v1/auth")
 class AuthController(
     private val authService: AuthService,
-    private val refreshTokenCookie: RefreshTokenCookie
+    private val refreshTokenCookie: RefreshTokenCookie,
+    private val signupTicketCookie: SignupTicketCookie
 ) {
 
     @PostMapping("/refresh")
@@ -44,5 +45,6 @@ class AuthController(
     ) {
         if (!refreshToken.isNullOrEmpty()) authService.logout(refreshToken)
         refreshTokenCookie.clear(response)
+        signupTicketCookie.clear(response)
     }
 }

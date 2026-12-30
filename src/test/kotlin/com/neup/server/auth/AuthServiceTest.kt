@@ -3,6 +3,7 @@ package com.neup.server.auth
 import com.neup.server.TestcontainersConfiguration
 import com.neup.server.user.AuthProvider
 import com.neup.server.user.UserService
+import com.neup.server.user.findOrCreate
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest

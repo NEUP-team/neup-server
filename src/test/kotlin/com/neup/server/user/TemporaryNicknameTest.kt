@@ -79,13 +79,14 @@ class TemporaryNicknameTest(
     }
 
     @Test
-    fun `같은 계정이 동시에 처음 로그인해도 모두 같은 사용자가 된다`() {
+    fun `같은 계정이 동시에 가입하면 한 번만 만들고 나머지는 null을 받는다`() {
         given(randomNicknameGenerator.generate()).willAnswer { uniqueNickname() }
-        val providerUserId = UUID.randomUUID().toString()
+        val account = SocialAccount(AuthProvider.GOOGLE, UUID.randomUUID().toString())
 
-        val userIds = runTogether { userService.findOrCreate(AuthProvider.GOOGLE, providerUserId).id }
+        val userIds = runTogether { userService.create(account) }
 
-        assertEquals(1, userIds.toSet().size)
+        assertEquals(1, userIds.filterNotNull().size)
+        assertEquals(LoginUser(userIds.filterNotNull().single(), isRestored = false), userService.findForLogin(account))
     }
 
     @Test
