@@ -81,6 +81,7 @@ val mutationTargets = listOf(
     "com.neup.server.reaction.ReactionService*",
     "com.neup.server.report.ReportService*",
     "com.neup.server.sanction.*",
+    "com.neup.server.user.OfficialNickname*",
     "com.neup.server.user.UserService*",
     "com.neup.server.user.WithdrawalService*"
 )
