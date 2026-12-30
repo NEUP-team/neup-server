@@ -57,7 +57,7 @@ class AiTextCheckerTest {
         val failed = CompletableFuture.failedFuture<CheckOutcome?>(IllegalStateException("비밀 이유"))
         val deadline = System.nanoTime() + Duration.ofSeconds(1).toNanos()
 
-        assertNull(AiTextChecker.RunningCheck(failed, deadline).await())
+        assertNull(RunningCheck("AI 검사", failed, deadline).await())
     }
 
     private fun properties(blockEnabled: Boolean): ContentCheckProperties {

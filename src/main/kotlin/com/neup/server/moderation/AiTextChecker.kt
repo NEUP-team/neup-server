@@ -13,11 +13,7 @@ import org.springframework.web.client.RestClientException
 import org.springframework.web.client.body
 import tools.jackson.databind.ObjectMapper
 import java.util.concurrent.Callable
-import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
-import java.util.concurrent.Future
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 
 // 욕설, 음란, 마약, 불법 광고와 최애를 깎아내리는 말을 AI로 찾습니다. 실패하면 null이고, 비용이 늘지 않게 다시 시도하지 않습니다.
 @Component
@@ -35,7 +31,7 @@ class AiTextChecker(
     // 다른 검사와 동시에 기다리게, 보내기만 하고 바로 돌아옵니다.
     fun start(input: AiCheckInput): RunningCheck {
         val deadline = System.nanoTime() + properties.timeout.toNanos()
-        return RunningCheck(executor.submit(Callable { check(input) }), deadline)
+        return RunningCheck(NAME, executor.submit(Callable { check(input) }), deadline)
     }
 
     @PreDestroy
@@ -96,31 +92,9 @@ class AiTextChecker(
         return factory
     }
 
-    class RunningCheck(
-        private val future: Future<CheckOutcome?>,
-        private val deadline: Long
-    ) {
-
-        // 연결, 토큰, 응답을 모두 합친 시간을 막습니다. 답을 조금씩 흘려보내면 읽기 제한만으로는 끝나지 않습니다.
-        fun await(): CheckOutcome? =
-            try {
-                future.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
-            } catch (_: TimeoutException) {
-                log.warn("AI 검사가 제때 끝나지 않음")
-                cancel()
-                null
-            } catch (e: ExecutionException) {
-                log.error("AI 검사 중 예상하지 못한 오류. cause={}", (e.cause ?: e).javaClass.name)
-                null
-            }
-
-        fun cancel() {
-            future.cancel(true)
-        }
-    }
-
     companion object {
         private val log = LoggerFactory.getLogger(AiTextChecker::class.java)
+        private const val NAME = "AI 검사"
         private const val COMPLETED = "end_turn"
         private const val FOUND = "AI 나쁜 글"
         private const val MAYBE_FOUND = "AI 나쁜 글 의심"

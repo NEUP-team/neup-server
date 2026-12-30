@@ -59,7 +59,7 @@ class ContentChecker(
         return outcome ?: notChecked(GOOGLE_NOT_CHECKED_REASON)
     }
 
-    private fun findAiOutcome(aiCheck: AiTextChecker.RunningCheck?): CheckOutcome {
+    private fun findAiOutcome(aiCheck: RunningCheck?): CheckOutcome {
         if (!properties.ai.enabled) return CheckOutcome.PASS
         if (aiCheck == null) return notChecked(AI_LIMIT_REASON)
         return aiCheck.await() ?: notChecked(AI_NOT_CHECKED_REASON)
