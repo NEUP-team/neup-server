@@ -21,18 +21,30 @@ class ContentCheckPropertiesTest {
         assertFailsWith<IllegalArgumentException> { properties(maxChecks = -1) }
     }
 
+    @Test
+    fun `링크 한도가 무료 범위를 벗어나거나 한 번에 검사하는 수보다 작으면 서버를 켜지 않는다`() {
+        properties(maxLinks = 0, maxUserLinks = 8)
+        properties(maxLinks = 3_000)
+        assertFailsWith<IllegalArgumentException> { properties(maxLinks = 3_001) }
+        assertFailsWith<IllegalArgumentException> { properties(maxLinks = -1) }
+        assertFailsWith<IllegalArgumentException> { properties(maxUserLinks = 7) }
+    }
+
     private fun properties(
         maxUnitsPerUser: Int = 5,
         maxGoogleUnits: Int = 5,
         isAiEnabled: Boolean = false,
         projectId: String = "",
-        maxChecks: Int = 1
+        maxChecks: Int = 1,
+        maxLinks: Int = 1,
+        maxUserLinks: Int = 8
     ): ContentCheckProperties {
         val timeout = Duration.ofSeconds(1)
         val google = ContentCheckProperties.Google(false, "http://localhost", "http://localhost", maxGoogleUnits, timeout, timeout)
         val ai = ContentCheckProperties.Ai(
             isAiEnabled, false, "http://localhost", projectId, maxChecks, 1, timeout
         )
-        return ContentCheckProperties(maxUnitsPerUser, Duration.ofMinutes(1), Duration.ofDays(30), google, ai)
+        val link = ContentCheckProperties.Link(false, "http://localhost", maxLinks, maxUserLinks, timeout)
+        return ContentCheckProperties(maxUnitsPerUser, Duration.ofMinutes(1), Duration.ofDays(30), google, ai, link)
     }
 }

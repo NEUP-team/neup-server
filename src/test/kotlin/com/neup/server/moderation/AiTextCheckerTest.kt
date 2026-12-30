@@ -40,16 +40,20 @@ class AiTextCheckerTest {
     }
 
     @Test
-    fun `토큰을 받지 못하면 AI와 Google에 보내지 않고 검사하지 못한 것으로 본다`() {
+    fun `토큰을 받지 못하면 AI와 Google에 보내지도 링크를 물어보지도 않고 검사하지 못한 것으로 본다`() {
         server.respondToken = { it.reply(200, "") }
         server.respondGoogle = { error("토큰 없이 보냄") }
         val properties = properties(blockEnabled = true)
         val googleTextChecker = GoogleTextChecker(properties, GoogleAccessTokenProvider(properties, Clock.systemUTC()))
+        val linkChecker = LinkChecker(properties, GoogleAccessTokenProvider(properties, Clock.systemUTC()))
 
         assertNull(check(blockEnabled = true))
         assertNull(googleTextChecker.check("뜨개질"))
-        assertEquals(2, server.tokenRequests.get())
+        assertNull(linkChecker.start(listOf("https://example.com")).single().await())
+        linkChecker.close()
+        assertEquals(3, server.tokenRequests.get())
         assertTrue(server.requests.isEmpty())
+        assertTrue(server.linkRequests.isEmpty())
     }
 
     @Test
@@ -64,7 +68,8 @@ class AiTextCheckerTest {
         val timeout = Duration.ofSeconds(5)
         val google = ContentCheckProperties.Google(false, server.googleUrl, server.tokenUrl, 5, timeout, timeout)
         val ai = ContentCheckProperties.Ai(true, blockEnabled, server.aiUrl, "test", 1, 1, timeout)
-        return ContentCheckProperties(5, Duration.ofMinutes(1), Duration.ofDays(30), google, ai)
+        val link = ContentCheckProperties.Link(true, server.linkUrl, 3, 8, timeout)
+        return ContentCheckProperties(5, Duration.ofMinutes(1), Duration.ofDays(30), google, ai, link)
     }
 
     private fun check(blockEnabled: Boolean): CheckOutcome? {

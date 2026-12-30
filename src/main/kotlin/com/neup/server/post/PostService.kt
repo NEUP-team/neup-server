@@ -64,12 +64,13 @@ class PostService(
         return PostDetailResponse.from(savedPost, userId, false, false)
     }
 
-    // 고칠 수 있는지 먼저 확인하고, 검사할 글자가 바뀌었는지 비교할 지금 내용을 돌려줍니다.
+    // 고칠 수 있는지 먼저 확인하고, 검사할 글자와 링크가 바뀌었는지 비교할 지금 내용을 돌려줍니다.
     @Transactional
-    fun findTextsToEdit(userId: Long, postId: Long): List<String> {
+    fun findContentToEdit(userId: Long, postId: Long): PostContent {
         checkChangeRateLimit(userId)
         val post = findPostToEdit(userId, postId)
-        return PostTexts.of(post.subjectName, post.reason, post.nextStep, post.guides.map { it.title })
+        val texts = PostTexts.of(post.subjectName, post.reason, post.nextStep, post.guides.map { it.title })
+        return PostContent(texts = texts, links = post.guides.map { it.url })
     }
 
     @Transactional

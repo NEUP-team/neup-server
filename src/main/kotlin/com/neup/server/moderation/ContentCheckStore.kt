@@ -31,6 +31,14 @@ class ContentCheckStore(
     }
 
     @Transactional(timeout = TIMEOUT_SECONDS)
+    fun tryUseUserLinks(userId: Long, links: Int): Boolean =
+        contentCheckRepository.addUserLinks(userId, today(), links, properties.link.maxLinksPerUserPerDay) > 0
+
+    @Transactional(timeout = TIMEOUT_SECONDS)
+    fun tryUseLinks(links: Int): Boolean =
+        contentCheckRepository.addLinks(today(), links, properties.link.maxLinksPerDay) > 0
+
+    @Transactional(timeout = TIMEOUT_SECONDS)
     fun saveBlocked(userId: Long, target: CheckTarget, reasons: List<String>, content: String) {
         contentCheckRepository.insertBlocked(userId, target.name, toColumn(reasons), content, clock.instant())
     }
@@ -54,6 +62,7 @@ class ContentCheckStore(
         contentCheckRepository.deleteBlockedBefore(clock.instant().minus(properties.blockedContentRetention))
         contentCheckRepository.deleteUserUsagesBefore(today())
         contentCheckRepository.deleteUserAiChecksBefore(today())
+        contentCheckRepository.deleteUserLinksBefore(today())
     }
 
     private fun toColumn(reasons: List<String>): String = reasons.joinToString(", ").take(MAX_REASONS_LENGTH)
