@@ -11,6 +11,7 @@ import java.time.Clock
 class SanctionService(
     private val userSanctionRepository: UserSanctionRepository,
     private val userViolationRepository: UserViolationRepository,
+    private val blockedContentCountRepository: BlockedContentCountRepository,
     private val userRepository: UserRepository,
     private val clock: Clock
 ) {
@@ -33,7 +34,7 @@ class SanctionService(
     fun getMine(userId: Long): SanctionResponse {
         if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
         val suspension = findWriteSuspension(userId)
-        return SanctionResponse(suspension?.writeSuspendedUntil, suspension?.violatedRule)
+        return SanctionResponse(suspension?.until, suspension?.reason, suspension?.violatedRule)
     }
 
     // 취소한 위반과, 규칙을 고르는 칸이 생기기 전에 내린 것은 빠집니다.
@@ -50,10 +51,18 @@ class SanctionService(
             .toMap()
     }
 
-    private fun findWriteSuspension(userId: Long): UserSanction? {
-        val sanction = userSanctionRepository.findByUserId(userId) ?: return null
-        if (sanction.bannedAt != null) throw AccountSuspendedException(sanction.violatedRule)
-        val suspendedUntil = sanction.writeSuspendedUntil ?: return null
-        return if (suspendedUntil.isAfter(clock.instant())) sanction else null
+    // 두 정지가 겹치면 더 늦게 풀리는 것을 알려, 풀린다고 한 시각에 쓰지 못하는 일이 없게 합니다.
+    private fun findWriteSuspension(userId: Long): WriteSuspension? {
+        val sanction = userSanctionRepository.findByUserId(userId)
+        if (sanction?.bannedAt != null) throw AccountSuspendedException(sanction.violatedRule)
+        val removalSuspension = sanction?.writeSuspendedUntil?.let {
+            WriteSuspension(it, WriteSuspensionReason.CONTENT_REMOVED, sanction.violatedRule)
+        }
+        val blockSuspension = blockedContentCountRepository.findByUserId(userId)?.writeSuspendedUntil?.let {
+            WriteSuspension(it, WriteSuspensionReason.REPEATED_BLOCK, violatedRule = null)
+        }
+        return listOfNotNull(removalSuspension, blockSuspension)
+            .filter { it.until.isAfter(clock.instant()) }
+            .maxByOrNull { it.until }
     }
 }

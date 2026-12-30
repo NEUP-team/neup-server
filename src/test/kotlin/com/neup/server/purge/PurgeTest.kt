@@ -408,7 +408,9 @@ class PurgeTest(
             "reports" to "target_user_id",
             "hidden_contents" to "target_user_id",
             "user_terms_agreements" to "user_id",
-            "user_consents" to "user_id"
+            "user_consents" to "user_id",
+            "blocked_content_counts" to "user_id",
+            "flagged_users" to "user_id"
         )
     }
 }

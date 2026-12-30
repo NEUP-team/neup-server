@@ -96,6 +96,12 @@ neup:
     max-units-per-user-per-day: 100
     word-refresh-interval: 1m
     blocked-content-retention: 30d
+    repeated-block:
+      suspend-threshold: 5
+      count-window: 24h
+      write-suspension: 24h
+      # 모두 합쳐 이만큼 막힌 사람은 운영자가 볼 목록(flagged_users)에 넣습니다. 이용 정지는 운영자가 정합니다.
+      review-threshold: 30
     google:
       enabled: ${GOOGLE_CHECK_ENABLED:false}
       url: https://us-language.googleapis.com/v2/documents:moderateText
