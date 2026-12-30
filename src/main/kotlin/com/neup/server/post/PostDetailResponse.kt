@@ -17,10 +17,17 @@ data class PostDetailResponse(
     val isMine: Boolean,
     val commentCount: Int,
     val isHidden: Boolean,
+    val isUnderReview: Boolean,
     val createdAt: Instant
 ) {
     companion object {
-        fun from(post: Post, viewerId: Long?, isThanked: Boolean, isBookmarked: Boolean): PostDetailResponse {
+        fun from(
+            post: Post,
+            viewerId: Long?,
+            isThanked: Boolean,
+            isBookmarked: Boolean,
+            isUnderReview: Boolean
+        ): PostDetailResponse {
             val guides = post.guides.mapIndexed { index, guide ->
                 val order = index + 1
                 PostGuideResponse.from(order, guide)
@@ -40,6 +47,7 @@ data class PostDetailResponse(
                 isMine = post.author.id == viewerId,
                 commentCount = post.commentCount,
                 isHidden = post.hiddenAt != null,
+                isUnderReview = isUnderReview,
                 createdAt = post.createdAt
             )
         }

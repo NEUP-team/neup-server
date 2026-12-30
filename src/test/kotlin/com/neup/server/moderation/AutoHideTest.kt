@@ -168,6 +168,57 @@ class AutoHideTest(
     }
 
     @Test
+    fun `신고로 숨긴 글은 확인 중으로 알리고 운영자가 내리거나 되살리면 확인 중이 아니다`() {
+        val authorId = users.newAuthorId()
+        val postId = actions.createPostId(authorId)
+        expectReviewState(postId, authorId, isHidden = false, isUnderReview = false)
+
+        hidePost(postId)
+        expectReviewState(postId, authorId, isHidden = true, isUnderReview = true)
+
+        changeStatus(postId, null, "REMOVED")
+        expectReviewState(postId, authorId, isHidden = true, isUnderReview = false)
+
+        changeStatus(postId, null, "RESTORED")
+        expectReviewState(postId, authorId, isHidden = false, isUnderReview = false)
+
+        hidePost(postId)
+        expectReviewState(postId, authorId, isHidden = true, isUnderReview = true)
+    }
+
+    @Test
+    fun `글에 달린 댓글이 확인 중이어도 내린 글은 확인 중으로 알리지 않는다`() {
+        val authorId = users.newAuthorId()
+        val postId = actions.createPostId(authorId)
+        val commentId = actions.createCommentId(postId, users.newAuthorId())
+        hideComment(postId, commentId)
+        expectReviewState(postId, authorId, isHidden = false, isUnderReview = false)
+        hidePost(postId)
+
+        changeStatus(postId, null, "REMOVED")
+
+        expectReviewState(postId, authorId, isHidden = true, isUnderReview = false)
+    }
+
+    @Test
+    fun `확인 중인 글도 다른 사람과 비로그인과 위조 토큰에는 확인 중임을 알리지 않는다`() {
+        val postId = actions.createPostId(users.newAuthorId())
+        hidePost(postId)
+
+        listOf(getAs("/api/v1/posts/$postId", users.newAuthorId()), getPost(postId)).forEach { response ->
+            response.andExpect {
+                status { isNotFound() }
+                jsonPath("$.code") { value("POST_NOT_FOUND") }
+                jsonPath("$.isUnderReview") { doesNotExist() }
+            }
+        }
+        mockMvc.get("/api/v1/posts/$postId") { header("Authorization", "Bearer forged") }.andExpect {
+            status { isUnauthorized() }
+            jsonPath("$.isUnderReview") { doesNotExist() }
+        }
+    }
+
+    @Test
     fun `숨긴 댓글은 목록과 댓글 수와 글쓴이의 새 소식에서 빠지고 지울 수 없다`() {
         val authorId = users.newAuthorId()
         val commenterId = users.newAuthorId()
@@ -339,6 +390,14 @@ class AutoHideTest(
         hidePost(postId)
         assertEquals(0, actions.reactionIds(commenterId).size)
         getAs("/api/v1/users/me/reactions/unseen-count", commenterId).andExpect { jsonPath("$.count") { value(0) } }
+    }
+
+    private fun expectReviewState(postId: Long, authorId: Long, isHidden: Boolean, isUnderReview: Boolean) {
+        getAs("/api/v1/posts/$postId", authorId).andExpect {
+            status { isOk() }
+            jsonPath("$.isHidden") { value(isHidden) }
+            jsonPath("$.isUnderReview") { value(isUnderReview) }
+        }
     }
 
     private fun editPost(postId: Long, userId: Long): ResultActionsDsl =

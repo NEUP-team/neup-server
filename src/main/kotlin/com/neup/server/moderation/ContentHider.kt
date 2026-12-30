@@ -17,6 +17,10 @@ class ContentHider(
     fun findLastDecidedAt(postId: Long, commentId: Long?): Instant? =
         hiddenContentRepository.findByPostIdAndCommentId(postId, commentId)?.decidedAt
 
+    @Transactional(readOnly = true)
+    fun isPostUnderReview(postId: Long): Boolean =
+        hiddenContentRepository.findByPostIdAndCommentId(postId, null)?.status == HiddenContentStatus.HIDDEN
+
     // 글·댓글의 hidden_at과 댓글 수는 hidden_contents의 DB 트리거가 같은 트랜잭션에서 바꿉니다.
     @Transactional
     fun hide(
