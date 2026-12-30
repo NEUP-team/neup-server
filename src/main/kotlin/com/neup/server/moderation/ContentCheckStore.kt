@@ -3,6 +3,7 @@ package com.neup.server.moderation
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -10,6 +11,7 @@ import java.time.ZoneId
 @Service
 class ContentCheckStore(
     private val contentCheckRepository: ContentCheckRepository,
+    private val repeatedBlockRepository: RepeatedBlockRepository,
     private val properties: ContentCheckProperties,
     private val clock: Clock
 ) {
@@ -40,7 +42,24 @@ class ContentCheckStore(
 
     @Transactional(timeout = TIMEOUT_SECONDS)
     fun saveBlocked(userId: Long, target: CheckTarget, reasons: List<String>, content: String) {
-        contentCheckRepository.insertBlocked(userId, target.name, toColumn(reasons), content, clock.instant())
+        val now = clock.instant()
+        // 닉네임은 검사가 거칠어 멀쩡한 이름도 막힐 수 있으므로 남기기만 하고 정지에는 세지 않습니다.
+        val isCounted = target != CheckTarget.NICKNAME
+        if (isCounted) repeatedBlockRepository.addBlock(userId, now)
+        contentCheckRepository.insertBlocked(userId, target.name, toColumn(reasons), content, now)
+        if (isCounted) restrictIfRepeated(userId, now)
+    }
+
+    private fun restrictIfRepeated(userId: Long, now: Instant) {
+        val limits = properties.repeatedBlock
+        repeatedBlockRepository.suspendWritingIfRepeated(
+            userId = userId,
+            countedAfter = now.minus(limits.countWindow),
+            threshold = limits.suspendThreshold,
+            now = now,
+            suspendedUntil = now.plus(limits.writeSuspension)
+        )
+        repeatedBlockRepository.flagUserIfRepeated(userId, limits.reviewThreshold, now)
     }
 
     // 글이나 댓글을 저장하는 트랜잭션에 함께 넣어, 확인 목록에 빠진 채 올라가는 일이 없게 합니다.

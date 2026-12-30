@@ -69,7 +69,15 @@ class AiTextCheckerTest {
         val google = ContentCheckProperties.Google(false, server.googleUrl, server.tokenUrl, 5, timeout, timeout)
         val ai = ContentCheckProperties.Ai(true, blockEnabled, server.aiUrl, "test", 1, 1, timeout)
         val link = ContentCheckProperties.Link(true, server.linkUrl, 3, 8, timeout)
-        return ContentCheckProperties(5, Duration.ofMinutes(1), Duration.ofDays(30), google, ai, link)
+        return ContentCheckProperties(
+            maxUnitsPerUserPerDay = 5,
+            wordRefreshInterval = Duration.ofMinutes(1),
+            blockedContentRetention = Duration.ofDays(30),
+            repeatedBlock = ContentCheckProperties.RepeatedBlock(5, Duration.ofDays(1), Duration.ofDays(1), 30),
+            google = google,
+            ai = ai,
+            link = link
+        )
     }
 
     private fun check(blockEnabled: Boolean): CheckOutcome? {

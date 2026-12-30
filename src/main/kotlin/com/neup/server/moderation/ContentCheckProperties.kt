@@ -8,18 +8,29 @@ data class ContentCheckProperties(
     val maxUnitsPerUserPerDay: Int,
     val wordRefreshInterval: Duration,
     val blockedContentRetention: Duration,
+    val repeatedBlock: RepeatedBlock,
     val google: Google,
     val ai: Ai,
     val link: Link
 ) {
     init {
         require(maxUnitsPerUserPerDay >= MIN_DAILY_UNITS) { "한 사람의 하루 검사 한도가 가장 긴 글보다 작습니다." }
+        require(repeatedBlock.suspendThreshold > 1) { "한 번 막혔다고 바로 쓰기를 정지할 수 없습니다." }
+        require(repeatedBlock.reviewThreshold > 0) { "확인 목록에 넣을 횟수가 0보다 커야 합니다." }
+        require(repeatedBlock.countWindow <= blockedContentRetention) { "막은 내용을 지운 뒤까지 셀 수 없습니다." }
         require(google.maxUnitsPerDay >= MIN_DAILY_UNITS) { "Google 검사의 하루 한도가 가장 긴 글보다 작습니다." }
         require(!ai.enabled || ai.projectId.isNotBlank()) { "AI 검사를 켜려면 프로젝트 ID가 필요합니다." }
         require(ai.maxChecksPerDay >= 0) { "AI 검사의 하루 한도가 0보다 작습니다." }
         require(link.maxLinksPerDay in 0..MAX_FREE_DAILY_LINKS) { "링크 검사의 하루 한도가 무료 범위를 벗어납니다." }
         require(link.maxLinksPerUserPerDay >= ContentChecker.MAX_LINKS) { "한 사람의 하루 링크 한도가 한 번에 검사하는 링크 수보다 작습니다." }
     }
+
+    data class RepeatedBlock(
+        val suspendThreshold: Int,
+        val countWindow: Duration,
+        val writeSuspension: Duration,
+        val reviewThreshold: Int
+    )
 
     data class Google(
         val enabled: Boolean,
