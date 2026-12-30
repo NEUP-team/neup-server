@@ -46,7 +46,9 @@ jobs:
           MAX_INSTANCES: 1
           PROXY_REQUIRED: true
           PURGE_ENABLED: true
+          CONSENT_ENFORCED: true
           GOOGLE_CHECK_ENABLED: true
           GOOGLE_CHECK_MAX_UNITS_PER_DAY: 50
+          LINK_CHECK_ENABLED: true
           LINK_CHECK_MAX_PER_DAY: 50
           SENTRY_ENVIRONMENT: development
