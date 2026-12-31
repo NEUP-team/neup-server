@@ -2,7 +2,21 @@ package com.neup.server.moderation
 
 import com.fasterxml.jackson.annotation.JsonProperty
 
+data class AiTokenRequest(
+    val assertion: String,
+
+    @JsonProperty("federation_rule_id")
+    val federationRuleId: String,
+
+    @JsonProperty("organization_id")
+    val organizationId: String,
+
+    @JsonProperty("grant_type")
+    val grantType: String = "urn:ietf:params:oauth:grant-type:jwt-bearer"
+)
+
 data class AiCheckRequest(
+    val model: String,
     val system: String,
     val messages: List<AiCheckMessage>,
 
@@ -13,8 +27,9 @@ data class AiCheckRequest(
     @JsonProperty("output_config")
     val outputConfig: OutputConfig = OutputConfig(),
 
-    @JsonProperty("anthropic_version")
-    val anthropicVersion: String = "vertex-2023-10-16"
+    // 처리방침에 적은 나라(미국) 밖에서 처리하지 않게 합니다.
+    @JsonProperty("inference_geo")
+    val inferenceGeo: String = "us"
 )
 
 data class AiCheckMessage(
