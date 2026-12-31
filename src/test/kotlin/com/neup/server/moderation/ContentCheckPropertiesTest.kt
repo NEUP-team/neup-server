@@ -14,10 +14,15 @@ class ContentCheckPropertiesTest {
     }
 
     @Test
-    fun `프로젝트 없이 AI 검사를 켜거나 하루 한도가 0보다 작으면 서버를 켜지 않는다`() {
-        properties(isAiEnabled = false, projectId = "", maxChecks = 0)
-        properties(isAiEnabled = true, projectId = "test")
-        assertFailsWith<IllegalArgumentException> { properties(isAiEnabled = true, projectId = " ") }
+    fun `조직이나 연결 규칙 없이 AI 검사를 켜거나 하루 한도가 0보다 작으면 서버를 켜지 않는다`() {
+        properties(isAiEnabled = false, organizationId = "", federationRuleId = "", maxChecks = 0)
+        properties(isAiEnabled = true, organizationId = "test", federationRuleId = "test")
+        assertFailsWith<IllegalArgumentException> {
+            properties(isAiEnabled = true, organizationId = " ", federationRuleId = "test")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            properties(isAiEnabled = true, organizationId = "test", federationRuleId = " ")
+        }
         assertFailsWith<IllegalArgumentException> { properties(maxChecks = -1) }
     }
 
@@ -42,7 +47,8 @@ class ContentCheckPropertiesTest {
         maxUnitsPerUser: Int = 5,
         maxGoogleUnits: Int = 5,
         isAiEnabled: Boolean = false,
-        projectId: String = "",
+        organizationId: String = "",
+        federationRuleId: String = "",
         maxChecks: Int = 1,
         maxLinks: Int = 1,
         maxUserLinks: Int = 8,
@@ -53,7 +59,17 @@ class ContentCheckPropertiesTest {
         val timeout = Duration.ofSeconds(1)
         val google = ContentCheckProperties.Google(false, "http://localhost", "http://localhost", maxGoogleUnits, timeout, timeout)
         val ai = ContentCheckProperties.Ai(
-            isAiEnabled, false, "http://localhost", projectId, maxChecks, 1, timeout
+            enabled = isAiEnabled,
+            blockEnabled = false,
+            url = "http://localhost",
+            model = "test",
+            identityTokenUrl = "http://localhost",
+            tokenUrl = "http://localhost",
+            organizationId = organizationId,
+            federationRuleId = federationRuleId,
+            maxChecksPerDay = maxChecks,
+            maxChecksPerUserPerDay = 1,
+            timeout = timeout
         )
         val link = ContentCheckProperties.Link(false, "http://localhost", maxLinks, maxUserLinks, timeout)
         return ContentCheckProperties(

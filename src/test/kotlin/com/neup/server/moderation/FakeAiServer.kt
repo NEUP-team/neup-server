@@ -14,6 +14,7 @@ class FakeAiServer : AutoCloseable {
     val requests = CopyOnWriteArrayList<ReceivedRequest>()
     val linkRequests = CopyOnWriteArrayList<ReceivedLinkRequest>()
     val tokenRequests = AtomicInteger()
+    val aiTokenRequests = CopyOnWriteArrayList<ReceivedTokenRequest>()
 
     @Volatile
     var respond: (HttpExchange) -> Unit = {}
@@ -27,10 +28,18 @@ class FakeAiServer : AutoCloseable {
     @Volatile
     var respondToken: (HttpExchange) -> Unit = { it.reply(200, """{"access_token":"test-token","expires_in":3599}""") }
 
+    @Volatile
+    var respondIdentityToken: (HttpExchange) -> Unit = { it.reply(200, "test-identity-token") }
+
+    @Volatile
+    var respondAiToken: (HttpExchange) -> Unit = { it.reply(200, """{"access_token":"test-ai-token","expires_in":600}""") }
+
     private val executor = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
     private val address = "http://127.0.0.1:${server.address.port}"
-    val aiUrl = "$address/projects/{projectId}/ai:rawPredict"
+    val aiUrl = "$address/v1/messages"
+    val identityTokenUrl = "$address/identity?audience=https://api.anthropic.com&format=full"
+    val aiTokenUrl = "$address/v1/oauth/token"
     val googleUrl = "$address/google"
     val linkUrl = "$address/uris:search"
     val tokenUrl = "$address/token"
@@ -39,6 +48,17 @@ class FakeAiServer : AutoCloseable {
         server.createContext("/token") { exchange ->
             tokenRequests.incrementAndGet()
             respondToken(exchange)
+        }
+        server.createContext("/identity") { exchange ->
+            val isExpected = exchange.requestHeaders.getFirst("Metadata-Flavor") == "Google" &&
+                exchange.requestURI.query == "audience=https://api.anthropic.com&format=full"
+            if (isExpected) respondIdentityToken(exchange) else exchange.reply(403, "")
+        }
+        server.createContext("/v1/oauth/token") { exchange ->
+            val body = exchange.requestBody.readAllBytes().toString(Charsets.UTF_8)
+            val beta = exchange.requestHeaders["anthropic-beta"].orEmpty()
+            aiTokenRequests += ReceivedTokenRequest(exchange.requestHeaders.getFirst("Content-Type"), beta, body)
+            respondAiToken(exchange)
         }
         server.createContext("/google") { exchange ->
             exchange.requestBody.readAllBytes()
@@ -49,10 +69,15 @@ class FakeAiServer : AutoCloseable {
             linkRequests += ReceivedLinkRequest(exchange.requestMethod, authorization, exchange.requestURI.rawQuery)
             respondLink(exchange)
         }
-        server.createContext("/projects") { exchange ->
+        server.createContext("/v1/messages") { exchange ->
             val body = exchange.requestBody.readAllBytes().toString(Charsets.UTF_8)
             val authorization = exchange.requestHeaders.getFirst("Authorization")
-            requests += ReceivedRequest(exchange.requestURI.path, authorization, body)
+            requests += ReceivedRequest(
+                version = exchange.requestHeaders.getFirst("anthropic-version"),
+                beta = exchange.requestHeaders.getFirst("anthropic-beta"),
+                authorization = authorization,
+                body = body
+            )
             respond(exchange)
         }
         server.executor = executor
@@ -64,7 +89,9 @@ class FakeAiServer : AutoCloseable {
         executor.shutdownNow()
     }
 
-    class ReceivedRequest(val path: String, val authorization: String?, val body: String)
+    class ReceivedTokenRequest(val contentType: String?, val beta: List<String>, val body: String)
+
+    class ReceivedRequest(val version: String?, val beta: String?, val authorization: String?, val body: String)
 
     class ReceivedLinkRequest(val method: String, val authorization: String?, rawQuery: String) {
         private val parameters = rawQuery.split("&").map { parameter ->

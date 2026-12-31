@@ -74,10 +74,12 @@ class AiCheckTest(
 
         assertTrue(flags(authorId).isEmpty())
         val request = server.requests.single()
-        assertEquals("/projects/test-project/ai:rawPredict", request.path)
-        assertEquals("Bearer test-token", request.authorization)
+        assertEquals("2023-06-01", request.version)
+        assertEquals("oauth-2025-04-20", request.beta)
+        assertEquals("Bearer test-ai-token", request.authorization)
+        assertEquals("claude-haiku-5-5", JsonPath.read(request.body, "$.model"))
+        assertEquals("us", JsonPath.read(request.body, "$.inference_geo"))
         assertEquals("low", JsonPath.read(request.body, "$.output_config.effort"))
-        assertEquals("vertex-2023-10-16", JsonPath.read(request.body, "$.anthropic_version"))
         assertEquals(1024, JsonPath.read(request.body, "$.max_tokens"))
         assertEquals("user", JsonPath.read(request.body, "$.messages[0].role"))
         assertContains(JsonPath.read<String>(request.body, "$.system"), "불법 광고")
@@ -206,22 +208,24 @@ class AiCheckTest(
         assertFalse(output.all.contains("로그에 없어야 할 글"))
         assertFalse(output.all.contains("비밀 이유"))
         assertFalse(output.all.contains("test-token"))
+        assertFalse(output.all.contains("test-ai-token"))
+        assertFalse(output.all.contains("test-identity-token"))
     }
 
     @Test
     fun `토큰이 거절되면 다음 검사에서 새로 받는다`() {
         val authorId = users.newAuthorId()
         users.createPost(authorId).andExpect { status { isCreated() } }
-        val tokenRequestsBefore = server.tokenRequests.get()
+        val tokenRequestsBefore = server.aiTokenRequests.size
 
         users.createPost(authorId).andExpect { status { isCreated() } }
-        assertEquals(tokenRequestsBefore, server.tokenRequests.get())
+        assertEquals(tokenRequestsBefore, server.aiTokenRequests.size)
         server.respond = { it.reply(401, "{}") }
         users.createPost(authorId).andExpect { status { isCreated() } }
         server.respond = { it.answer("ALLOW") }
         users.createPost(authorId).andExpect { status { isCreated() } }
 
-        assertTrue(server.tokenRequests.get() > tokenRequestsBefore)
+        assertTrue(server.aiTokenRequests.size > tokenRequestsBefore)
         assertEquals(listOf("false AI 검사 못 함"), flags(authorId))
     }
 
@@ -367,7 +371,10 @@ class AiCheckTest(
             registry.add("neup.content-check.ai.enabled") { true }
             registry.add("neup.content-check.ai.block-enabled") { true }
             registry.add("neup.content-check.ai.url") { server.aiUrl }
-            registry.add("neup.content-check.ai.project-id") { "test-project" }
+            registry.add("neup.content-check.ai.identity-token-url") { server.identityTokenUrl }
+            registry.add("neup.content-check.ai.token-url") { server.aiTokenUrl }
+            registry.add("neup.content-check.ai.organization-id") { "test-organization" }
+            registry.add("neup.content-check.ai.federation-rule-id") { "test-rule" }
             registry.add("neup.content-check.ai.max-checks-per-day") { 12 }
             registry.add("neup.content-check.ai.max-checks-per-user-per-day") { 4 }
             registry.add("neup.content-check.ai.timeout") { "1s" }

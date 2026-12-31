@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
 @Component
 class AiTextChecker(
     contentCheckProperties: ContentCheckProperties,
-    private val accessTokenProvider: GoogleAccessTokenProvider,
+    private val accessTokenProvider: AnthropicAccessTokenProvider,
     private val objectMapper: ObjectMapper
 ) {
 
@@ -62,12 +62,15 @@ class AiTextChecker(
         val token = accessTokenProvider.find() ?: return null
         // JSON으로 감싸, 글에 따옴표나 칸 이름을 넣어 다른 칸처럼 꾸미지 못하게 합니다.
         val request = AiCheckRequest(
+            model = properties.model,
             system = rules,
             messages = listOf(AiCheckMessage(objectMapper.writeValueAsString(input)))
         )
         val response = restClient.post()
-            .uri(properties.url, properties.projectId)
+            .uri(properties.url)
             .headers { it.setBearerAuth(token) }
+            .header("anthropic-version", API_VERSION)
+            .header("anthropic-beta", AnthropicAccessTokenProvider.OAUTH_BETA)
             .contentType(MediaType.APPLICATION_JSON)
             .body(request)
             .retrieve()
@@ -95,6 +98,7 @@ class AiTextChecker(
     companion object {
         private val log = LoggerFactory.getLogger(AiTextChecker::class.java)
         private const val NAME = "AI 검사"
+        private const val API_VERSION = "2023-06-01"
         private const val COMPLETED = "end_turn"
         private const val FOUND = "AI 나쁜 글"
         private const val MAYBE_FOUND = "AI 나쁜 글 의심"

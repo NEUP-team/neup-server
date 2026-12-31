@@ -99,7 +99,10 @@ class AiOnlyCheckTest(
             registry.add("neup.content-check.ai.enabled") { true }
             registry.add("neup.content-check.ai.block-enabled") { true }
             registry.add("neup.content-check.ai.url") { server.aiUrl }
-            registry.add("neup.content-check.ai.project-id") { "test-project" }
+            registry.add("neup.content-check.ai.identity-token-url") { server.identityTokenUrl }
+            registry.add("neup.content-check.ai.token-url") { server.aiTokenUrl }
+            registry.add("neup.content-check.ai.organization-id") { "test-organization" }
+            registry.add("neup.content-check.ai.federation-rule-id") { "test-rule" }
         }
 
         @JvmStatic

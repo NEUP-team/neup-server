@@ -112,8 +112,12 @@ neup:
     ai:
       enabled: ${AI_CHECK_ENABLED:false}
       block-enabled: ${AI_CHECK_BLOCK_ENABLED:false}
-      url: https://aiplatform.us.rep.googleapis.com/v1/projects/{projectId}/locations/us/publishers/anthropic/models/claude-haiku-5-5:rawPredict
-      project-id: ${AI_CHECK_PROJECT_ID:}
+      url: https://api.anthropic.com/v1/messages
+      model: claude-haiku-5-5
+      identity-token-url: http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=https://api.anthropic.com&format=full
+      token-url: https://api.anthropic.com/v1/oauth/token
+      organization-id: ${AI_CHECK_ORGANIZATION_ID:}
+      federation-rule-id: ${AI_CHECK_FEDERATION_RULE_ID:}
       max-checks-per-day: ${AI_CHECK_MAX_PER_DAY:1000}
       # 한 사람이 하루에 올릴 수 있는 양(max-units-per-user-per-day)보다 작으면, 이 한도만 다 쓴 뒤 검사 없이 올릴 수 있습니다.
       max-checks-per-user-per-day: 100
