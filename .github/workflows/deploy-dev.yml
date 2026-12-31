@@ -49,6 +49,10 @@ jobs:
           CONSENT_ENFORCED: true
           GOOGLE_CHECK_ENABLED: true
           GOOGLE_CHECK_MAX_UNITS_PER_DAY: 50
+          AI_CHECK_ENABLED: true
+          AI_CHECK_MAX_PER_DAY: 50
+          AI_CHECK_ORGANIZATION_ID: ${{ secrets.DEV_ANTHROPIC_ORGANIZATION_ID }}
+          AI_CHECK_FEDERATION_RULE_ID: ${{ secrets.DEV_ANTHROPIC_FEDERATION_RULE_ID }}
           LINK_CHECK_ENABLED: true
           LINK_CHECK_MAX_PER_DAY: 50
           SENTRY_ENVIRONMENT: development
