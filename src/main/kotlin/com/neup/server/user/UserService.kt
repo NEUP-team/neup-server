@@ -1,6 +1,7 @@
 package com.neup.server.user
 
 import com.neup.server.bookmark.BookmarkRepository
+import com.neup.server.comment.CommentRepository
 import com.neup.server.common.ApiException
 import com.neup.server.common.ErrorCode
 import com.neup.server.post.PostHook
@@ -25,6 +26,7 @@ class UserService(
     private val postRepository: PostRepository,
     private val bookmarkRepository: BookmarkRepository,
     private val thanksRepository: ThanksRepository,
+    private val commentRepository: CommentRepository,
     private val withdrawalService: WithdrawalService,
     private val purgeService: PurgeService,
     private val sanctionService: SanctionService,
@@ -75,7 +77,14 @@ class UserService(
         val stats = postRepository.findStatsWithHiddenByAuthorId(user.id)
         val bookmarkCount = bookmarkRepository.countByUserId(user.id)
         val thankedPostCount = thanksRepository.countByUserId(user.id)
-        return UserStatsResponse.from(stats, bookmarkCount, thankedPostCount, findTopHooks(user.id))
+        val commentCount = commentRepository.countWithHiddenByAuthorId(user.id)
+        return UserStatsResponse.from(
+            stats = stats,
+            bookmarkCount = bookmarkCount,
+            thankedPostCount = thankedPostCount,
+            commentCount = commentCount,
+            topHooks = findTopHooks(user.id)
+        )
     }
 
     // 보이는 소개 글이 있는 사람만 보여 줘, 글을 쓰지 않은 사람의 닉네임과 가입 여부를 번호로 훑어 알아내지 못하게 합니다.

@@ -8,6 +8,7 @@ data class UserStatsResponse(
     val thanksCount: Long,
     val bookmarkCount: Long,
     val thankedPostCount: Long,
+    val commentCount: Long,
     val topHooks: List<PostHook>
 ) {
     companion object {
@@ -15,6 +16,7 @@ data class UserStatsResponse(
             stats: PostStats,
             bookmarkCount: Long,
             thankedPostCount: Long,
+            commentCount: Long,
             topHooks: List<PostHook>
         ): UserStatsResponse =
             UserStatsResponse(
@@ -22,6 +24,7 @@ data class UserStatsResponse(
                 thanksCount = stats.thanksCount,
                 bookmarkCount = bookmarkCount,
                 thankedPostCount = thankedPostCount,
+                commentCount = commentCount,
                 topHooks = topHooks
             )
     }
