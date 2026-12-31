@@ -92,6 +92,19 @@ class CommentService(
         return CommentListResponse(items, nextCursor)
     }
 
+    @Transactional(readOnly = true)
+    fun getMyPage(userId: Long, cursor: String?, size: Int): MyCommentListResponse {
+        val cursorId = CursorParser.parseId(cursor)
+        // 토큰은 맞지만 사용자가 없으면(지워지거나 탈퇴한 계정) 로그인부터 다시 하게 합니다.
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
+        val fetchSize = size + 1
+        val comments = commentRepository.findPageWithHiddenByAuthorId(userId, cursorId, Limit.of(fetchSize))
+        val pageComments = comments.take(size)
+        val nextCursor = if (comments.size > size) pageComments.last().comment.id.toString() else null
+        return MyCommentListResponse(pageComments.map(MyCommentResponse::from), nextCursor)
+    }
+
     @Transactional
     fun delete(userId: Long, postId: Long, commentId: Long) {
         checkRateLimit(userId)

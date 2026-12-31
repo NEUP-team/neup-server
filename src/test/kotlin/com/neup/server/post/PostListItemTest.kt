@@ -171,11 +171,13 @@ class PostListItemTest(
             "/api/v1/users/$authorId/posts" to viewerId,
             "/api/v1/users/me/posts" to authorId,
             "/api/v1/users/me/bookmarks" to viewerId,
-            "/api/v1/users/me/thanks" to viewerId
+            "/api/v1/users/me/thanks" to viewerId,
+            "/api/v1/users/me/comments" to viewerId
         )
         reactAll(createPostId(authorId, guides), viewerId)
         val countsOfOne = paths.map { (path, userId) -> countStatements(path, userId) }
         repeat(4) { reactAll(createPostId(authorId, guides), viewerId) }
+        reactAll(createPostId(users.newAuthorId(), guides), viewerId)
 
         assertEquals(countsOfOne, paths.map { (path, userId) -> countStatements(path, userId) })
     }
@@ -195,6 +197,7 @@ class PostListItemTest(
 
     private fun reactAll(postId: Long, userId: Long) {
         listOf("thanks", "bookmarks").forEach { kind -> react(postId, kind, userId) }
+        comment(postId, userId)
     }
 
     private fun countStatements(path: String, viewerId: Long): Int {
