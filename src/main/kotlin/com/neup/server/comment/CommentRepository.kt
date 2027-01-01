@@ -26,6 +26,17 @@ interface CommentRepository : JpaRepository<Comment, Long> {
     )
     fun findPage(postId: Long, cursor: Long?, limit: Limit): List<Comment>
 
+    // 위 목록에 나오는 댓글만 줍니다.
+    @Query(
+        """
+        select c from Comment c
+        join fetch c.author
+        where c.id = :commentId and c.postId = :postId
+          and c.hiddenAt is null and c.author.withdrawnAt is null
+        """
+    )
+    fun findVisible(commentId: Long, postId: Long): Comment?
+
     // 쓴 사람이 열 수 있는 글의 댓글만 줍니다. 빠지는 댓글이 아주 많은 사람을 조회해도 DB를 오래 붙잡지 못하게 시간을 제한합니다.
     @QueryHints(QueryHint(name = "jakarta.persistence.query.timeout", value = "3000"))
     @Query(
