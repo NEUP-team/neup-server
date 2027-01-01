@@ -72,6 +72,7 @@ class ApiListTest(
             "GET /api/v1/posts/{postId}",
             "GET /api/v1/posts/{postId}/related-posts",
             "GET /api/v1/posts/{postId}/comments",
+            "GET /api/v1/posts/{postId}/comments/{commentId}",
             "GET /api/v1/users/{userId}",
             "GET /api/v1/users/{userId}/posts"
         )

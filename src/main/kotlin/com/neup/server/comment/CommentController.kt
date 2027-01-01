@@ -32,6 +32,13 @@ class CommentController(
         @RequestParam(defaultValue = "20") @Min(1) @Max(50) size: Int
     ): CommentListResponse = commentService.getPage(postId, jwt?.userId(), cursor, size)
 
+    @GetMapping("/{commentId}")
+    fun getComment(
+        @PathVariable postId: Long,
+        @PathVariable commentId: Long,
+        @AuthenticationPrincipal jwt: Jwt?
+    ): CommentResponse = commentService.get(postId, commentId, jwt?.userId())
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun createComment(

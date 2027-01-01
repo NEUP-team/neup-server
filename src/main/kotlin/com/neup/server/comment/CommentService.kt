@@ -93,6 +93,15 @@ class CommentService(
     }
 
     @Transactional(readOnly = true)
+    fun get(postId: Long, commentId: Long, viewerId: Long?): CommentResponse {
+        val post = postRepository.findVisibleById(postId, viewerId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        val comment = commentRepository.findVisible(commentId, postId)
+            ?: throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
+        val hasSentThanks = thanksRepository.existsById(ThanksId(postId, comment.author.id))
+        return CommentResponse.from(comment, post.author.id, hasSentThanks, viewerId)
+    }
+
+    @Transactional(readOnly = true)
     fun getMyPage(userId: Long, cursor: String?, size: Int): MyCommentListResponse {
         val cursorId = CursorParser.parseId(cursor)
         // 토큰은 맞지만 사용자가 없으면(지워지거나 탈퇴한 계정) 로그인부터 다시 하게 합니다.
