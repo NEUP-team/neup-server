@@ -48,4 +48,12 @@ class Report(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0
+
+    // 운영자가 확인 목록에서 정하면 DB 트리거가 바꿉니다.
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, insertable = false, updatable = false)
+    val status: ReportStatus = ReportStatus.WAITING
+
+    @Column(insertable = false, updatable = false)
+    val decidedAt: Instant? = null
 }

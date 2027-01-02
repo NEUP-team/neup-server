@@ -101,6 +101,7 @@ class ApiListTest(
             "GET /api/v1/users/me/bookmarks",
             "GET /api/v1/users/me/thanks",
             "GET /api/v1/users/me/comments",
+            "GET /api/v1/users/me/reports",
             "GET /api/v1/users/me/reactions",
             "GET /api/v1/users/me/reactions/unseen-count",
             "POST /api/v1/users/me/reactions/seen",
