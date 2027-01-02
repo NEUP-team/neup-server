@@ -1,5 +1,6 @@
 package com.neup.server.report
 
+import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -16,6 +17,24 @@ interface ReportRepository : JpaRepository<Report, Long> {
         targetType: ReportTargetType,
         commentId: Long
     ): Boolean
+
+    // 댓글은 지우면 줄이 없어지고, 숨겼거나 쓴 사람이 탈퇴했으면 내용을 보여 주지 않으므로 볼 수 있는 댓글만 붙입니다.
+    @Query(
+        """
+        select new com.neup.server.report.ReportWithTarget(
+            r, p, case when pa.withdrawnAt is null then false else true end, c
+        )
+        from Report r
+        join Post p on p.id = r.postId
+        join p.author pa
+        left join Comment c on c.id = r.commentId and c.hiddenAt is null
+            and exists (select 1 from User u where u.id = c.author.id and u.withdrawnAt is null)
+        where r.reporterId = :reporterId
+          and (:cursor is null or r.id < :cursor)
+        order by r.id desc
+        """
+    )
+    fun findPageByReporterId(reporterId: Long, cursor: Long?, limit: Limit): List<ReportWithTarget>
 
     // 같은 사람이 동시에 여러 번 신고해도 한 줄만 남도록 고유 키 충돌을 DB가 걸러 냅니다.
     @Modifying

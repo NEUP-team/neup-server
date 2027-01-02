@@ -2,6 +2,7 @@ package com.neup.server.report
 
 import com.neup.server.comment.CommentRepository
 import com.neup.server.common.ApiException
+import com.neup.server.common.CursorParser
 import com.neup.server.common.ErrorCode
 import com.neup.server.common.ratelimit.RateLimiter
 import com.neup.server.moderation.ContentHider
@@ -10,6 +11,7 @@ import com.neup.server.post.PostRepository
 import com.neup.server.user.User
 import com.neup.server.user.UserRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.data.domain.Limit
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -72,6 +74,19 @@ class ReportService(
             request = request,
             contentSnapshot = comment.content
         )
+    }
+
+    @Transactional(readOnly = true)
+    fun getMyPage(userId: Long, cursor: String?, size: Int): MyReportListResponse {
+        val cursorId = CursorParser.parseId(cursor)
+        // 토큰은 맞지만 사용자가 없으면(지워지거나 탈퇴한 계정) 로그인부터 다시 하게 합니다.
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) throw ApiException(ErrorCode.UNAUTHORIZED)
+        // 한 개를 더 읽어 다음 페이지가 있는지 압니다.
+        val fetchSize = size + 1
+        val reports = reportRepository.findPageByReporterId(userId, cursorId, Limit.of(fetchSize))
+        val pageReports = reports.take(size)
+        val nextCursor = if (reports.size > size) pageReports.last().report.id.toString() else null
+        return MyReportListResponse(pageReports.map(MyReportResponse::from), nextCursor)
     }
 
     private fun saveAndHideIfReached(
