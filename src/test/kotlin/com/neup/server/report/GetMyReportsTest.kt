@@ -61,7 +61,7 @@ class GetMyReportsTest(
         mockMvc.get(PATH) { users.bearer(this, myId) }.andExpect {
             status { isOk() }
             jsonPath("$.items.length()") { value(2) }
-            jsonPath("$.items[0].length()") { value(10) }
+            jsonPath("$.items[0].length()") { value(12) }
             jsonPath("$.items[0].targetType") { value("COMMENT") }
             jsonPath("$.items[0].postId") { value(postId) }
             jsonPath("$.items[0].commentId") { value(commentId) }
@@ -69,8 +69,10 @@ class GetMyReportsTest(
             jsonPath("$.items[0].content") { value("나쁜 댓글") }
             jsonPath("$.items[0].reason") { value("ABUSE") }
             jsonPath("$.items[0].detail") { value("자세한 내용") }
+            jsonPath("$.items[0].status") { value("WAITING") }
             jsonPath("$.items[0].isPostVisible") { value(true) }
             jsonPath("$.items[0].createdAt") { isString() }
+            jsonPath("$.items[0].decidedAt") { value(null) }
             jsonPath("$.items[1].targetType") { value("POST") }
             jsonPath("$.items[1].commentId") { value(null) }
             jsonPath("$.items[1].content") { value(null) }
@@ -113,7 +115,8 @@ class GetMyReportsTest(
         listOf(deletedId, hiddenId, leaverCommentId).forEach { reportComment(postId, it, myId) }
         actions.deleteComment(postId, deletedId, commenterId).andExpect { status { isNoContent() } }
         jdbcTemplate.update(
-            "insert into hidden_contents (target_type, post_id, comment_id) values ('COMMENT', ?, ?)", postId, hiddenId
+            "update hidden_contents set status = 'HIDDEN' where comment_id = ?",
+            hiddenId
         )
         mockMvc.delete("/api/v1/users/me") { users.bearer(this, leaverId) }.andExpect { status { isNoContent() } }
 

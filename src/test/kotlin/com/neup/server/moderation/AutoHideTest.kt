@@ -47,7 +47,7 @@ class AutoHideTest(
         val postId = actions.createPostId(authorId)
         repeat(4) { reportPost(postId, newOldUserId()) }
         getPost(postId).andExpect { status { isOk() } }
-        assertNull(hiddenContentRepository.findByPostIdAndCommentId(postId, null))
+        assertEquals(HiddenContentStatus.WAITING, hiddenContentRepository.findByPostIdAndCommentId(postId, null)?.status)
 
         reportPost(postId, newOldUserId(), ReportReason.ABUSE)
 
@@ -315,7 +315,10 @@ class AutoHideTest(
         val commentId = actions.createCommentId(postId, users.newAuthorId())
         repeat(3) { reportComment(postId, commentId, newOldUserId(), ReportReason.SUBJECT_BASHING) }
         reportComment(postId, commentId, newOldUserId())
-        assertNull(hiddenContentRepository.findByPostIdAndCommentId(postId, commentId))
+        assertEquals(
+            HiddenContentStatus.WAITING,
+            hiddenContentRepository.findByPostIdAndCommentId(postId, commentId)?.status
+        )
 
         reportComment(postId, commentId, newOldUserId(), ReportReason.SUBJECT_BASHING)
 

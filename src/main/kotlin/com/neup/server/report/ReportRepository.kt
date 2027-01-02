@@ -68,12 +68,13 @@ interface ReportRepository : JpaRepository<Report, Long> {
     // 되살린 글이 이미 확인한 신고 때문에 바로 다시 숨겨지지 않게, 마지막으로 결정한 뒤의 신고만 셉니다.
     @Query(
         """
-        select new com.neup.server.report.ReportReasonCount(r.reason, count(r))
+        select new com.neup.server.report.ReportReasonCount(
+            r.reason, count(r), sum(case when r.isCounted = true then 1L else 0L end)
+        )
         from Report r
         where r.targetType = :targetType
           and r.postId = :postId
           and (:commentId is null or r.commentId = :commentId)
-          and r.isCounted = true
           and r.createdAt > :after
         group by r.reason
         """

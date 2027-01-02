@@ -21,6 +21,35 @@ class ContentHider(
     fun isPostUnderReview(postId: Long): Boolean =
         hiddenContentRepository.findByPostIdAndCommentId(postId, null)?.status == HiddenContentStatus.HIDDEN
 
+    @Transactional
+    fun lock(postId: Long, commentId: Long?) {
+        hiddenContentRepository.lockReportsOf(commentId ?: postId)
+        hiddenContentRepository.lockByTarget(postId, commentId)
+    }
+
+    // 숨기지 않고 운영자가 볼 목록에만 넣습니다. 쓴 사람에게는 알리지 않습니다.
+    @Transactional
+    fun addWaiting(
+        targetType: ReportTargetType,
+        postId: Long,
+        commentId: Long?,
+        targetUserId: Long,
+        reportCount: Int,
+        reportReasons: String,
+        contentSnapshot: String
+    ) {
+        hiddenContentRepository.addWaiting(
+            targetType = targetType.name,
+            postId = postId,
+            commentId = commentId,
+            targetUserId = targetUserId,
+            reportCount = reportCount,
+            reportReasons = reportReasons,
+            contentSnapshot = contentSnapshot,
+            createdAt = clock.instant()
+        )
+    }
+
     // 글·댓글의 hidden_at과 댓글 수는 hidden_contents의 DB 트리거가 같은 트랜잭션에서 바꿉니다.
     @Transactional
     fun hide(

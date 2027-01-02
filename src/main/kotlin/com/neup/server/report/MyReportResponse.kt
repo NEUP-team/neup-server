@@ -11,8 +11,10 @@ data class MyReportResponse(
     val content: String?,
     val reason: ReportReason,
     val detail: String?,
+    val status: ReportStatus,
     val isPostVisible: Boolean,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val decidedAt: Instant?
 ) {
     companion object {
         // 쓴 사람이 지웠거나 탈퇴해 사라진 내용을 신고 기록으로 다시 볼 수 없게 비웁니다. 신고한 사람이 알아볼 수 있게 숨긴 글의 이름은 남깁니다.
@@ -30,8 +32,10 @@ data class MyReportResponse(
                 content = if (isPostVisible) reportWithTarget.visibleComment?.content else null,
                 reason = report.reason,
                 detail = report.detail,
+                status = report.status,
                 isPostVisible = isPostVisible,
-                createdAt = report.createdAt
+                createdAt = report.createdAt,
+                decidedAt = report.decidedAt
             )
         }
     }

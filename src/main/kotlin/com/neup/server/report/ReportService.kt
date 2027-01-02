@@ -34,6 +34,8 @@ class ReportService(
     @Transactional
     fun reportPost(userId: Long, postId: Long, request: ReportRequest) {
         checkRateLimit(userId)
+        postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        contentHider.lock(postId, commentId = null)
         val reporter = lockReporter(userId)
         // 동시에 들어온 신고가 서로를 세지 못해 숨김을 놓치지 않게 글 줄을 잠근 뒤 저장하고 셉니다.
         val post = postRepository.findActiveByIdForUpdate(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
@@ -41,7 +43,7 @@ class ReportService(
         if (postAuthorId == userId) throw ApiException(ErrorCode.CANNOT_REPORT_OWN_POST)
         if (reportRepository.existsByReporterIdAndTargetTypeAndPostId(userId, ReportTargetType.POST, postId)) return
         checkDailyLimit(userId)
-        saveAndHideIfReached(
+        saveAndRequestReview(
             reporter = reporter,
             targetType = ReportTargetType.POST,
             postId = postId,
@@ -55,8 +57,9 @@ class ReportService(
     @Transactional
     fun reportComment(userId: Long, postId: Long, commentId: Long, request: ReportRequest) {
         checkRateLimit(userId)
-        val reporter = lockReporter(userId)
         postRepository.findAuthorIdById(postId) ?: throw ApiException(ErrorCode.POST_NOT_FOUND)
+        contentHider.lock(postId, commentId)
+        val reporter = lockReporter(userId)
         val comment = commentRepository.findVisibleForUpdate(commentId, postId)
             ?: throw ApiException(ErrorCode.COMMENT_NOT_FOUND)
         val commentAuthorId = comment.author.id
@@ -65,7 +68,7 @@ class ReportService(
             return
         }
         checkDailyLimit(userId)
-        saveAndHideIfReached(
+        saveAndRequestReview(
             reporter = reporter,
             targetType = ReportTargetType.COMMENT,
             postId = postId,
@@ -89,7 +92,7 @@ class ReportService(
         return MyReportListResponse(pageReports.map(MyReportResponse::from), nextCursor)
     }
 
-    private fun saveAndHideIfReached(
+    private fun saveAndRequestReview(
         reporter: User,
         targetType: ReportTargetType,
         postId: Long,
@@ -113,23 +116,37 @@ class ReportService(
             isCounted = isCounted,
             createdAt = now
         )
-        if (inserted == 0 || !isCounted) return
+        if (inserted == 0) return
         val lastDecidedAt = contentHider.findLastDecidedAt(postId, commentId) ?: Instant.EPOCH
         val reasonCounts = reportRepository.countReasons(targetType, postId, commentId, lastDecidedAt)
-        val reportCount = reasonCounts.sumOf { it.count }.toInt()
-        if (reportCount < properties.hideThreshold) return
-        val reportReasons = reasonCounts.sortedByDescending { it.count }
-            .joinToString(", ") { "${it.reason} ${it.count}" }
-        contentHider.hide(
+        val countedTotal = reasonCounts.sumOf { it.countedCount }.toInt()
+        if (isCounted && countedTotal >= properties.hideThreshold) {
+            contentHider.hide(
+                targetType = targetType,
+                postId = postId,
+                commentId = commentId,
+                targetUserId = targetUserId,
+                reportCount = countedTotal,
+                reportReasons = describeReasons(reasonCounts) { it.countedCount },
+                contentSnapshot = contentSnapshot
+            )
+            return
+        }
+        contentHider.addWaiting(
             targetType = targetType,
             postId = postId,
             commentId = commentId,
             targetUserId = targetUserId,
-            reportCount = reportCount,
-            reportReasons = reportReasons,
+            reportCount = reasonCounts.sumOf { it.count }.toInt(),
+            reportReasons = describeReasons(reasonCounts) { it.count },
             contentSnapshot = contentSnapshot
         )
     }
+
+    private fun describeReasons(reasonCounts: List<ReportReasonCount>, countOf: (ReportReasonCount) -> Long): String =
+        reasonCounts.filter { countOf(it) > 0 }
+            .sortedByDescending(countOf)
+            .joinToString(", ") { "${it.reason} ${countOf(it)}" }
 
     private fun checkRateLimit(userId: Long) {
         if (!rateLimiter.tryAcquire("REPORT:$userId", properties.maxReportsPerMinute)) {
