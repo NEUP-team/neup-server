@@ -245,25 +245,45 @@ class ReportResultTest(
     }
 
     @Test
-    fun `운영자가 결과를 정하는 중에 신고가 와도 서로 기다리다 멈추지 않는다`() {
+    fun `운영자가 글의 결과를 정하는 중에 신고가 와도 서로 기다리다 멈추지 않는다`() {
         val postId = actions.createPostId(users.newAuthorId())
         reportPost(postId, users.newUserId())
         val lateReporterId = users.newUserId()
-        val executor = Executors.newSingleThreadExecutor()
-        lateinit var lateReport: Future<*>
 
-        transactionTemplate.executeWithoutResult {
-            jdbcTemplate.update("update hidden_contents set violated_rule = 'SPAM' where post_id = ?", postId)
-            lateReport = executor.submit(
-                Callable { reportService.reportPost(lateReporterId, postId, ReportRequest(ReportReason.SPAM)) }
-            )
-            waitUntilBlocked()
-            jdbcTemplate.update("update hidden_contents set status = 'REMOVED' where post_id = ?", postId)
+        val errorCode = reportWhileRemoving(postId, null) { reportPost(postId, lateReporterId) }
+
+        assertEquals(ErrorCode.POST_NOT_FOUND, errorCode)
+    }
+
+    @Test
+    fun `운영자가 댓글의 결과를 정하는 중에 신고가 와도 서로 기다리다 멈추지 않는다`() {
+        val postId = actions.createPostId(users.newAuthorId())
+        val commentId = actions.createCommentId(postId, users.newAuthorId())
+        val request = ReportRequest(ReportReason.SPAM)
+        reportService.reportComment(users.newUserId(), postId, commentId, request)
+        val lateReporterId = users.newUserId()
+
+        val errorCode = reportWhileRemoving(postId, commentId) {
+            reportService.reportComment(lateReporterId, postId, commentId, request)
         }
 
-        val failure = assertThrows<ExecutionException> { lateReport.get(10, TimeUnit.SECONDS) }
-        executor.shutdown()
-        assertEquals(ErrorCode.POST_NOT_FOUND, (failure.cause as? ApiException)?.errorCode)
+        assertEquals(ErrorCode.COMMENT_NOT_FOUND, errorCode)
+    }
+
+    @Test
+    fun `자동으로 숨길 때는 세지 않은 신고의 사유를 적지 않는다`() {
+        val postId = actions.createPostId(users.newAuthorId())
+        reportPost(postId, users.newUserId(), ReportReason.ABUSE)
+        repeat(5) {
+            val reporterId = users.newUserId()
+            jdbcTemplate.update("update users set created_at = now() - interval '2 days' where id = ?", reporterId)
+            reportPost(postId, reporterId, ReportReason.SPAM)
+        }
+
+        val hidden = findHidden(postId)
+        assertEquals(HiddenContentStatus.HIDDEN, hidden.status)
+        assertEquals(5, hidden.reportCount)
+        assertEquals("SPAM 5", hidden.reportReasons)
     }
 
     @Test
@@ -278,6 +298,21 @@ class ReportResultTest(
         executor.shutdown()
 
         assertEquals(8, findHidden(postId).reportCount)
+    }
+
+    private fun reportWhileRemoving(postId: Long, commentId: Long?, report: () -> Unit): ErrorCode? {
+        val target = "where post_id = ? and comment_id is not distinct from cast(? as bigint)"
+        val executor = Executors.newSingleThreadExecutor()
+        lateinit var lateReport: Future<*>
+        transactionTemplate.executeWithoutResult {
+            jdbcTemplate.update("update hidden_contents set violated_rule = 'SPAM' $target", postId, commentId)
+            lateReport = executor.submit(Callable { report() })
+            waitUntilBlocked()
+            jdbcTemplate.update("update hidden_contents set status = 'REMOVED' $target", postId, commentId)
+        }
+        val failure = assertThrows<ExecutionException> { lateReport.get(10, TimeUnit.SECONDS) }
+        executor.shutdown()
+        return (failure.cause as? ApiException)?.errorCode
     }
 
     private fun waitUntilBlocked() {
